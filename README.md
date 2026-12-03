@@ -1,6 +1,6 @@
 # Agent skills
 
-Catalogo de Agent Skills (`skills/<skill>/SKILL.md`) para Claude Code e Codex.
+Catalogo de Agent Skills (`skills/<skill>/SKILL.md`) para Claude Code, Codex e Antigravity.
 
 As skills nao funcionam copiando a pasta como esta. Um build junta `SKILL.md` com a extension da harness alvo, descarta as outras extensions e os testes de `scripts/`, e instala a pasta `scripts/` compartilhada uma vez. Em `SKILL.md`, `{{SCRIPTS_DIR}}` vira o caminho absoluto dessa pasta instalada.
 
@@ -8,14 +8,13 @@ As skills nao funcionam copiando a pasta como esta. Um build junta `SKILL.md` co
 
 | Skill | O que faz |
 | --- | --- |
-| [`arena`](skills/arena/SKILL.md) | Disputa entre candidatos independentes para produzir o mesmo artefato. |
 | [`ban-bad-patterns`](skills/ban-bad-patterns/SKILL.md) | Aponta e corrige desvios de convencao, ferramenta e padrao de desenho, e convencoes que custam mais do que entregam. |
 | [`ban-bad-ui`](skills/ban-bad-ui/SKILL.md) | Aponta e corrige desvios da UI e falhas do design system. |
 | [`ban-comments`](skills/ban-comments/SKILL.md) | Remove comentarios que nao se justificam em arquivos de codigo. |
 | [`ban-docs`](skills/ban-docs/SKILL.md) | Remove e realoca documentacao em Markdown que nao muda o que o leitor faz. |
 | [`ban-legacy`](skills/ban-legacy/SKILL.md) | Aponta e retira codigo legado, migrando chamadores. |
 | [`ban-tests`](skills/ban-tests/SKILL.md) | Aponta e retira testes que nao protegem uma regra do produto. |
-| [`council`](skills/council/SKILL.md) | Conselho de revisores que da nota por rubrica ate a nota alvo. |
+| [`council`](skills/council/SKILL.md) | Painel paralelo de revisores independentes (multi-harness/multi-modelo) por criterios verificaveis de aceite. |
 | [`github-read`](skills/github-read/SKILL.md) | Le issue ou PR do GitHub inteiro para uma pasta local. |
 | [`implementation`](skills/implementation/SKILL.md) | Causa raiz, tipagem forte, migracao de legado e comentarios uteis. |
 | [`planning`](skills/planning/SKILL.md) | Analise e plano com causa raiz, contratos e escopo controlado. |
@@ -47,6 +46,8 @@ skills/<skill>/
     claude/agents/<name>.md      # subagente do Claude Code
     codex/SKILL.md               # anexado no Codex
     codex/agents/<name>.toml     # subagente do Codex
+    antigravity/SKILL.md         # anexado no Antigravity
+    antigravity/agents/<name>.md # subagente do Antigravity
 ```
 
 - Regras de redacao deste repositorio: [docs/writing-guide.md](docs/writing-guide.md), que completa a skill [`writing-guide`](skills/writing-guide/SKILL.md).

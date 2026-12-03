@@ -3,8 +3,8 @@ import { lstat, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
-export type Harness = "claude" | "codex";
-export const HARNESSES: Harness[] = ["claude", "codex"];
+export type Harness = "claude" | "codex" | "antigravity";
+export const HARNESSES: Harness[] = ["claude", "codex", "antigravity"];
 /** Placeholders the profile build fills in `SKILL.md`, code blocks included. */
 export const PLACEHOLDERS = ["{{ARTIFACTS_DIR}}", "{{SCRIPTS_DIR}}"];
 export const DEFAULT_SKILLS = path.join(path.dirname(import.meta.dirname), "skills");
@@ -18,7 +18,7 @@ export type SkillFile = { rel: string; abs: string };
 export type CompiledSkill = { name: string; text: string; files: SkillFile[] };
 
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-// Limits of the Agent Skills format read by both harnesses.
+// Limits of the Agent Skills format read by all harnesses.
 const MAX_NAME = 64;
 const MAX_DESCRIPTION = 1024;
 const LINK = /!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
@@ -53,7 +53,7 @@ export async function compileCatalog(skillsDir: string, harness: Harness): Promi
 }
 
 /**
- * Checks what the build can prove about the catalog: the frontmatter both harnesses require,
+ * Checks what the build can prove about the catalog: the frontmatter all harnesses require,
  * relative links and anchors that resolve inside the compiled skill or its siblings, and placeholders the build fills.
  */
 export async function lintCatalog(skillsDir: string, harnesses: Harness[] = HARNESSES): Promise<LintIssue[]> {
