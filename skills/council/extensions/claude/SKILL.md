@@ -1,3 +1,5 @@
 ## Claude Code
 
-Revisor: agente `council-reviewer`, iniciado pela ferramenta de subagentes. Avaliador inicial, Revisor A e Revisor B sao tres agentes novos; confirme modelo e esforco nos metadados de cada um. Retome o Revisor A pelo ID a cada rodada; o Revisor B tambem, depois da primeira. Se a retomada falhar, relate o bloqueio sem substituir o revisor silenciosamente.
+- Harness principal (`--host`): `claude`.
+- Modelo de subagente desta harness: `claude-opus-5-5` com esforco `medium`.
+- Siga [execution.md](references/execution.md) usando `--host claude`. Dentro do T3 Code, use a Rota 1 (`delegate_task`); fora do T3 Code, use a Rota 2 (`council-panel.mts run`).
