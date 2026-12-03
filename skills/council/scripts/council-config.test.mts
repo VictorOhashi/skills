@@ -126,13 +126,38 @@ test("CLI get and set round-trip JSON and reject symlinked config files", async 
   await assert.rejects(() => readRepoConfig(configDir, repo), /not a regular file/);
   await assert.rejects(() => writeRepoConfig(configDir, repo, { mode: "single" }), /not a regular file/);
 
-  // Mismatched repoRoot inside config JSON is rejected.
+  // Mismatched repoRoot inside config JSON is rejected on both read and write.
   await rm(setOut.configPath);
   await writeFile(setOut.configPath, JSON.stringify({ ...setOut.config, repoRoot: "/elsewhere/repo" }));
   await assert.rejects(() => readRepoConfig(configDir, repo), /repoRoot mismatch/);
+  await assert.rejects(() => writeRepoConfig(configDir, repo, { mode: "single" }), /repoRoot mismatch/);
 
-  // Symlinked configDir is rejected on read.
+  // Symlinked configDir is rejected on read and write.
   const linkedConfigDir = path.join(base, "linked-config");
   await symlink(configDir, linkedConfigDir);
   await assert.rejects(() => readRepoConfig(linkedConfigDir, repo), /not a directory/);
+  await assert.rejects(() => writeRepoConfig(linkedConfigDir, repo, { mode: "single" }), /not a directory/);
+
+  // Config directory inside the reviewed repository (directly, with ..-prefixed subdir, via subfolder --repo, or via ancestor symlink) is rejected.
+  await assert.rejects(() => readRepoConfig(repo, repo), /inside the reviewed repository/);
+  await assert.rejects(() => readRepoConfig(path.join(repo, "..council"), repo), /inside the reviewed repository/);
+  await assert.rejects(() => writeRepoConfig(path.join(repo, ".cfg"), repo, { mode: "single" }), /inside the reviewed repository/);
+  await assert.rejects(() => writeRepoConfig(path.join(repo, "..council"), repo, { mode: "single" }), /inside the reviewed repository/);
+  const gitRepo = path.join(base, "git-sub-test");
+  const subDir = path.join(gitRepo, "nested", "pkg");
+  await mkdir(subDir, { recursive: true });
+  await git(gitRepo, ["init", "-b", "main"]);
+  await assert.rejects(() => readRepoConfig(path.join(gitRepo, "..council"), subDir), /inside the reviewed repository/);
+  await assert.rejects(() => writeRepoConfig(path.join(gitRepo, "..council"), subDir, { mode: "single" }), /inside the reviewed repository/);
+  const linkToRepo = path.join(base, "link-to-repo");
+  await symlink(repo, linkToRepo);
+  await assert.rejects(() => writeRepoConfig(path.join(linkToRepo, "subcfg"), repo, { mode: "single" }), /inside the reviewed repository/);
+  await assert.rejects(() => readFile(path.join(repo, "subcfg")), /ENOENT/);
+
+  // Repo keys use 16 hex chars of SHA-256 to avoid short-prefix collisions.
+  assert.match(buildRepoKey("app", "/tmp/council-repo-13957/app"), /^app-[0-9a-f]{16}$/);
+  assert.notEqual(
+    buildRepoKey("app", "/tmp/council-repo-13957/app"),
+    buildRepoKey("app", "/tmp/council-repo-79007/app"),
+  );
 });

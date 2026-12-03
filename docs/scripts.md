@@ -12,7 +12,7 @@ Regras de onde fica cada script e como escreve-lo: "Pastas da skill" em [writing
 | `pr-state.mts` | `skills/send/scripts/` | Le o estado de um PR para o acompanhamento de `send`. |
 | `review-scope.mts` | `skills/review-loop/scripts/` | Fixa base, escopo e nivel da revisao. |
 | `council-config.mts` | `skills/council/scripts/` | Le e grava a configuracao por repositorio do `council` em `~/.agents/config/council/`. |
-| `council-panel.mts` | `skills/council/scripts/` | Resolve slots deterministicos do `council` (T3 Code ou CLI) e executa revisores CLI em paralelo. |
+| `council-panel.mts` | `skills/council/scripts/` | Resolve slots deterministicos (`plan`), verifica integridade do checkout (`snapshot`/`record-t3`) e executa revisores CLI em paralelo (`run`). |
 | `github-read.mts` | `skills/github-read/scripts/` | Grava issue ou PR do GitHub numa pasta local. |
 | `doc-refs.mts` | `skills/ban-docs/scripts/` | Lista links, ancoras, caminhos e scripts citados em Markdown que nao resolvem, e com `--cited-by` as linhas que citam um arquivo. |
 

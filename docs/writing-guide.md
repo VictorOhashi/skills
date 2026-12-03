@@ -16,7 +16,7 @@ Neste repositorio, o texto comum e o nucleo (`SKILL.md`). O texto de uma harness
 
 - Vai para a extension: nome de ferramenta, agente ou subagente, modelo e esforco, delegacao em background, recurso visual, sintaxe de comando (`/nome`).
 - `extensions/<harness>/SKILL.md` comeca com `## <Nome da harness>` e e anexado ao fim do nucleo no build.
-- Agentes ficam em `extensions/<harness>/agents/`, no formato da harness: `.md` no Claude Code, `.toml` no Codex. O descritor Codex `agents/openai.yaml` permanece dentro da skill compilada.
+- Agentes ficam em `extensions/<harness>/agents/`, no formato da harness: `.md` no Claude Code e no Antigravity, `.toml` no Codex. O descritor Codex `agents/openai.yaml` permanece dentro da skill compilada.
 - Agente Codex executado por `codex-review.mts` tem nome `<nome>-reviewer`.
 
 ## Nomes e build

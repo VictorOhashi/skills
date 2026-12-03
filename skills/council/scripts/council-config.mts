@@ -31,7 +31,7 @@ export type CouncilRepoConfig = {
   updatedAt: string;
 };
 
-const REPO_KEY = /^[a-z0-9-]+-[0-9a-f]{8}$/;
+const REPO_KEY = /^[a-z0-9-]+-[0-9a-f]{16}$/;
 const exec = promisify(execFile);
 
 export function isCouncilHarness(value: string): value is CouncilHarness {
@@ -63,8 +63,54 @@ export function parseHarnesses(raw: string): CouncilHarness[] {
 }
 
 export function buildRepoKey(repoName: string, repoRoot: string): string {
-  const hash = createHash("sha256").update(repoRoot).digest("hex").slice(0, 8);
+  const hash = createHash("sha256").update(repoRoot).digest("hex").slice(0, 16);
   return `${slug(repoName) || "repo"}-${hash}`;
+}
+
+function isSameOrInside(candidate: string, parent: string): boolean {
+  const rel = path.relative(parent, candidate);
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+}
+
+async function resolveCanonicalMaybeMissing(targetPath: string): Promise<string> {
+  const resolved = path.resolve(targetPath);
+  const missing: string[] = [];
+  let cursor = resolved;
+  while (true) {
+    try {
+      const canonical = await realpath(cursor);
+      return missing.length === 0 ? canonical : path.join(canonical, ...missing.reverse());
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+      const parent = path.dirname(cursor);
+      if (parent === cursor) return resolved;
+      missing.push(path.basename(cursor));
+      cursor = parent;
+    }
+  }
+}
+
+async function resolveGitTopLevel(checkout: string): Promise<string | undefined> {
+  try {
+    const top = await git(checkout, ["rev-parse", "--path-format=absolute", "--show-toplevel"]);
+    return top ? await realpath(top) : undefined;
+  } catch (error) {
+    if (error instanceof Error && /not a git repository/i.test(error.message)) return undefined;
+    throw error;
+  }
+}
+
+async function assertConfigRootOutsideRepo(configRoot: string, checkout: string, repoRoot: string): Promise<void> {
+  const resolvedRoot = path.resolve(configRoot);
+  const canonicalRoot = await resolveCanonicalMaybeMissing(resolvedRoot);
+  const canonicalCheckout = await realpath(checkout);
+  const canonicalTopLevel = await resolveGitTopLevel(canonicalCheckout);
+  const forbidden = [repoRoot, canonicalCheckout, ...(canonicalTopLevel ? [canonicalTopLevel] : [])];
+  for (const candidate of [resolvedRoot, canonicalRoot]) {
+    if (forbidden.some((root) => isSameOrInside(candidate, root))) {
+      throw new Error(`Refusing to store or read council config inside the reviewed repository: ${configRoot}`);
+    }
+  }
 }
 
 async function git(cwd: string, args: string[]): Promise<string> {
@@ -157,6 +203,7 @@ export async function readRepoConfig(
   repoPath: string,
 ): Promise<{ identity: RepoIdentity; configPath: string; config: CouncilRepoConfig | null }> {
   const identity = await resolveRepoIdentity(repoPath);
+  await assertConfigRootOutsideRepo(configRoot, repoPath, identity.repoRoot);
   const root = path.resolve(configRoot);
   const rootInfo = await lstat(root).catch((error: unknown) => {
     if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
@@ -199,16 +246,40 @@ export async function writeRepoConfig(
 ): Promise<{ identity: RepoIdentity; configPath: string; config: CouncilRepoConfig }> {
   const identity = await resolveRepoIdentity(repoPath);
   const harnesses = validateConfigInput(input.mode, input.harnesses ?? []);
+  await assertConfigRootOutsideRepo(configRoot, repoPath, identity.repoRoot);
   const root = path.resolve(configRoot);
+  const existingRoot = await lstat(root).catch((error: unknown) => {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
+    throw error;
+  });
+  if (existingRoot && (existingRoot.isSymbolicLink() || !existingRoot.isDirectory())) {
+    throw new Error(`Refusing to write under ${root}: not a directory`);
+  }
   await mkdir(root, { recursive: true });
   const rootInfo = await lstat(root);
   if (rootInfo.isSymbolicLink() || !rootInfo.isDirectory()) {
     throw new Error(`Refusing to write under ${root}: not a directory`);
   }
+  await assertConfigRootOutsideRepo(root, repoPath, identity.repoRoot);
   const configPath = configPathFor(root, identity.repoKey);
-  const existing = await lstat(configPath).catch(() => undefined);
-  if (existing && (existing.isSymbolicLink() || !existing.isFile())) {
-    throw new Error(`Refusing to overwrite ${configPath}: not a regular file`);
+  const existing = await lstat(configPath).catch((error: unknown) => {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
+    throw error;
+  });
+  if (existing) {
+    if (existing.isSymbolicLink() || !existing.isFile()) {
+      throw new Error(`Refusing to overwrite ${configPath}: not a regular file`);
+    }
+    let existingRaw: unknown;
+    try {
+      existingRaw = JSON.parse(await readFile(configPath, "utf8"));
+    } catch {
+      throw new Error(`Refusing to overwrite unreadable council config ${configPath}`);
+    }
+    const existingConfig = parseConfig(existingRaw);
+    if (existingConfig.repoRoot !== identity.repoRoot) {
+      throw new Error(`Council config repoRoot mismatch in ${configPath}: expected ${identity.repoRoot}, got ${existingConfig.repoRoot}`);
+    }
   }
   const config: CouncilRepoConfig = {
     version: 1,
