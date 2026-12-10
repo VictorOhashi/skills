@@ -1,5 +1,6 @@
-// Lists the open GitHub issues and PRs the viewer authored or is assigned to, with idle time and
-// GitHub-side signals, and stamps the last triage time at the end of an item's body.
+// Lists the open GitHub issues and PRs assigned to the viewer, or authored by the viewer with no
+// assignee, with idle time and GitHub-side signals, and stamps the last triage time at the end of
+// an item's body.
 // Usage:
 //   node what-next.mts collect <out-dir> [--owner <org-or-user>]... [--stale 12h] [--now <ISO>]
 //   node what-next.mts stamp <out-dir> <owner/repo#number | URL>... [--dry-run]
@@ -164,7 +165,7 @@ export function render(items: Item[], staleText: string, truncated = false): str
   const lines = [
     `# what-next: ${items.length} items, ${items.filter((i) => i.stale).length} idle for ${staleText} or more`,
     "",
-    ...(truncated ? [`Truncated: the search stopped at ${MAX_ITEMS} items per role. Narrow it with --owner.`, ""] : []),
+    ...(truncated ? [`Truncated: the search stopped at ${MAX_ITEMS} items per search query. Narrow it with --owner.`, ""] : []),
     "| Item | Kind | Role | Idle (h) | Stale | Signals | Title |",
     "| --- | --- | --- | --- | --- | --- | --- |",
   ];
@@ -222,14 +223,19 @@ async function search(query: string): Promise<{ nodes: unknown[]; truncated: boo
   return { nodes: out, truncated: !!after };
 }
 
+/** An item the viewer authored but someone else is assigned to belongs to that person: only unassigned authored items count. */
+export function searchQueries(viewer: string, owners: string[]): string[] {
+  const scope = owners.map((o) => ` user:${o}`).join("");
+  return [`author:${viewer} no:assignee`, `assignee:${viewer}`].map((role) => `is:open archived:false ${role}${scope}`);
+}
+
 async function collect(outDir: string, owners: string[], staleText: string, now: Date): Promise<number> {
   const staleMs = parseDuration(staleText);
   const viewer = (await gh(["api", "user", "--jq", ".login"])).trim();
-  const scope = owners.map((o) => `user:${o}`).join(" ");
   const byUrl = new Map<string, Item>();
   let truncated = false;
-  for (const role of ["author", "assignee"]) {
-    const result = await search(`is:open archived:false ${role}:${viewer} ${scope}`.trim());
+  for (const query of searchQueries(viewer, owners)) {
+    const result = await search(query);
     truncated ||= result.truncated;
     for (const node of result.nodes) {
       const item = parseNode(node, viewer, now, staleMs);

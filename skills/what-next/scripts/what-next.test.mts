@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activityAt, applyStamp, formatLocal, parseDuration, parseNode, parseRef, parseStamp, render } from "./what-next.mts";
+import { activityAt, applyStamp, formatLocal, parseDuration, parseNode, parseRef, parseStamp, render, searchQueries } from "./what-next.mts";
 
 const NOW = new Date("2026-12-10T12:00:00Z");
 const TWELVE_HOURS = 12 * 3_600_000;
@@ -9,6 +9,17 @@ test("parseRef requires an explicit repository", () => {
   assert.deepEqual(parseRef("acme/app#12"), { owner: "acme", repo: "app", number: 12 });
   assert.deepEqual(parseRef("https://github.com/acme/app/pull/7/files"), { owner: "acme", repo: "app", number: 7 });
   assert.throws(() => parseRef("#12"), /owner\/repo#number/);
+});
+
+test("searchQueries leaves out authored items assigned only to someone else", () => {
+  assert.deepEqual(searchQueries("dev", []), [
+    "is:open archived:false author:dev no:assignee",
+    "is:open archived:false assignee:dev",
+  ]);
+  assert.deepEqual(searchQueries("dev", ["acme", "beta"]), [
+    "is:open archived:false author:dev no:assignee user:acme user:beta",
+    "is:open archived:false assignee:dev user:acme user:beta",
+  ]);
 });
 
 test("parseDuration reads minutes, hours and days", () => {
