@@ -14,6 +14,7 @@ Regras de onde fica cada script e como escreve-lo: "Pastas da skill" em [writing
 | `council-config.mts` | `skills/council/scripts/` | Le e grava a configuracao por repositorio do `council` em `~/.agents/config/council/`. |
 | `council-panel.mts` | `skills/council/scripts/` | Resolve slots deterministicos (`plan`), verifica integridade do checkout (`snapshot`/`record-t3`) e executa revisores CLI em paralelo (`run`). |
 | `github-read.mts` | `skills/github-read/scripts/` | Grava issue ou PR do GitHub numa pasta local. |
+| `what-next.mts` | `skills/what-next/scripts/` | Lista issues e PRs abertos do usuario com inatividade e sinais do GitHub, e carimba a ultima triagem no corpo. |
 | `doc-refs.mts` | `skills/ban-docs/scripts/` | Lista links, ancoras, caminhos e scripts citados em Markdown que nao resolvem, e com `--cited-by` as linhas que citam um arquivo. |
 
 ## Revisores isolados no Codex (`codex-review.mts`)
