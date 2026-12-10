@@ -18,7 +18,7 @@ import {
   signals,
   verdict,
   type Run,
-} from "./pr-proof.mts";
+} from "./issue-proof.mts";
 
 const HEAD = "b".repeat(40);
 const run = (exit: number | null): Run => ({ exit, signal: null, ms: 1, timedOut: false, tail: "" });
@@ -83,17 +83,17 @@ test("verdict needs a passing green and a red that fails with an exit code", () 
 
 test("applyBlock prepends the block and replaces an earlier one", () => {
   const first = applyBlock("Closes #1\n\nBody", "> [!NOTE]\n> **Risco: Baixo**", "a".repeat(40));
-  assert.ok(first.startsWith(`<!-- pr-proof:start head=${"a".repeat(40)} -->\n> [!NOTE]`));
-  assert.ok(first.endsWith("<!-- pr-proof:end -->\n\nCloses #1\n\nBody"));
+  assert.ok(first.startsWith(`<!-- issue-proof:start head=${"a".repeat(40)} -->\n> [!NOTE]`));
+  assert.ok(first.endsWith("<!-- issue-proof:end -->\n\nCloses #1\n\nBody"));
   const second = applyBlock(first, "> [!WARNING]\n> **Risco: Médio**", HEAD);
-  assert.equal(second.match(/pr-proof:start/g)?.length, 1);
+  assert.equal(second.match(/issue-proof:start/g)?.length, 1);
   assert.equal(blockHead(second), HEAD);
   assert.ok(second.endsWith("Closes #1\n\nBody"));
   assert.equal(blockHead("no block"), undefined);
 });
 
 test("applyBlock leaves a marker quoted further down untouched", () => {
-  const quoted = `Example:\n\n<!-- pr-proof:start head=${"c".repeat(40)} -->\nx\n<!-- pr-proof:end -->\n`;
+  const quoted = `Example:\n\n<!-- issue-proof:start head=${"c".repeat(40)} -->\nx\n<!-- issue-proof:end -->\n`;
   assert.equal(blockHead(quoted), undefined);
   const body = applyBlock(quoted, "> [!NOTE]", HEAD);
   assert.equal(blockHead(body), HEAD);
@@ -119,7 +119,7 @@ const dirs: string[] = [];
 after(async () => { await Promise.all(dirs.map((d) => rm(d, { recursive: true, force: true }))); });
 
 async function repo(): Promise<string> {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "pr-proof-"));
+  const dir = await mkdtemp(path.join(os.tmpdir(), "issue-proof-"));
   dirs.push(dir);
   const git = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { stdio: "pipe" });
   git("init", "-q", "-b", "main");

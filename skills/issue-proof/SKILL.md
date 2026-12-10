@@ -1,11 +1,11 @@
 ---
-name: pr-proof
+name: issue-proof
 description: 'Monta a prova real de um PR (teste que falha na base e passa no head, registro de execucao, prints ou medida) e o risco de merge por criterios verificaveis, e publica os dois num bloco no topo do PR com a label risk. Use quando pedirem prova da entrega, evidencia de backend, medida do resultado ou risco de merge de um PR.'
 ---
 
 # Prova e risco do PR
 
-Um bloco no topo do PR responde a duas perguntas do revisor: o que comprova que a mudanca funciona e quanto custa errar no merge. O bloco vale para um head; um push novo o deixa desatualizado.
+Um bloco no topo do PR responde a duas perguntas do revisor: o que comprova que a mudanca funciona e quanto custa errar no merge. O bloco vale para um head; um push novo o deixa desatualizado. A prova roda separada do `send`, sobre um PR ja publicado.
 
 **Proibido:** declarar prova que nao rodou no head avaliado, inventar resultado e rebaixar o risco sem que o criterio deixe de valer.
 
@@ -17,7 +17,7 @@ Um bloco no topo do PR responde a duas perguntas do revisor: o que comprova que 
 2. Levante os sinais do diff numa pasta nova no diretorio temporario da harness:
 
    ```bash
-   node <pasta da skill>/scripts/pr-proof.mts signals <checkout> <pasta> [--base <ref da base>]
+   node <pasta da skill>/scripts/issue-proof.mts signals <checkout> <pasta> [--base <ref da base>]
    ```
 
 3. Leia o `signals.md` e o diff. Classifique a mudanca pelos tipos de [references/proof.md](references/proof.md); uma mudanca pode ter mais de um tipo.
@@ -29,7 +29,7 @@ Um bloco no topo do PR responde a duas perguntas do revisor: o que comprova que 
 2. Em mudanca de comportamento com teste, rode a prova de falha na base:
 
    ```bash
-   node <pasta da skill>/scripts/pr-proof.mts red-green <checkout> <pasta> [--base <ref da base>] --keep <teste>... -- <comando do teste>
+   node <pasta da skill>/scripts/issue-proof.mts red-green <checkout> <pasta> [--base <ref da base>] --keep <teste>... -- <comando do teste>
    ```
 
    `--keep` recebe os caminhos, relativos a raiz do repositorio, que ficam no head: os testes da mudanca e o que eles exigem. O script roda o comando no head, troca o resto do diff pela base, roda de novo e devolve a arvore ao head.
@@ -52,12 +52,12 @@ Aplique [references/risk.md](references/risk.md): o nivel e o do criterio mais a
 2. Publique:
 
    ```bash
-   node <pasta da skill>/scripts/pr-proof.mts publish <owner/repo#numero> <pasta>/block.md --head <sha> --risk <low|medium|high>
+   node <pasta da skill>/scripts/issue-proof.mts publish <owner/repo#numero> <pasta>/block.md --head <sha> --risk <low|medium|high>
    ```
 
    O script poe o bloco no topo do corpo, troca um bloco anterior, preserva o resto e ajusta a label `risk:<nivel>`. Saida 2: o head do PR mudou; volte ao passo 1 no head novo.
 3. Com prints ou video no bloco, troque o passo 2 por `--body-out <arquivo>` e publique esse corpo com os anexos de `pr-prints`.
-4. Confira o resultado com `node <pasta da skill>/scripts/pr-proof.mts status <owner/repo#numero>`: o estado deve ser `current`.
+4. Confira o resultado com `node <pasta da skill>/scripts/issue-proof.mts status <owner/repo#numero>`: o estado deve ser `current`.
 
 ## Saida
 

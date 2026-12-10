@@ -1,10 +1,10 @@
 // Mechanical parts of a PR proof: risk signals of the diff, the red-green run (tests from the head
 // against production code from the base), and the proof block at the top of the PR body.
 // Usage:
-//   node pr-proof.mts signals <repo> <out-dir> [--base <ref>]
-//   node pr-proof.mts red-green <repo> <out-dir> [--base <ref>] --keep <path>... [--timeout 15m] -- <command> [args...]
-//   node pr-proof.mts publish <owner/repo#number> <block.md> --head <sha> --risk low|medium|high [--body-out <file>]
-//   node pr-proof.mts status <owner/repo#number>
+//   node issue-proof.mts signals <repo> <out-dir> [--base <ref>]
+//   node issue-proof.mts red-green <repo> <out-dir> [--base <ref>] --keep <path>... [--timeout 15m] -- <command> [args...]
+//   node issue-proof.mts publish <owner/repo#number> <block.md> --head <sha> --risk low|medium|high [--body-out <file>]
+//   node issue-proof.mts status <owner/repo#number>
 // Requires Node 22.18+ (type stripping), git and, for publish and status, an authenticated `gh`.
 import { execFile, spawn } from "node:child_process";
 import { realpathSync } from "node:fs";
@@ -101,7 +101,7 @@ const list = (files: string[], max = 8): string => files.length
 
 export function renderSignals(s: Signals): string {
   return [
-    `# pr-proof signals ${s.base.slice(0, 12)}..${s.head.slice(0, 12)}`,
+    `# issue-proof signals ${s.base.slice(0, 12)}..${s.head.slice(0, 12)}`,
     "",
     `- Files: ${s.files} (+${s.added} -${s.removed}); production: ${s.productionFiles} files, ${s.productionLines} lines (tests and lockfiles excluded)`,
     `- Tests changed: ${list(s.tests)}`,
@@ -144,13 +144,13 @@ export function tail(output: string, lines = 60): string {
 // --- PR block ---
 
 /** Only a block at the very top is ours; a marker quoted further down is the author's text. */
-export const START = /^\s*<!-- pr-proof:start head=([0-9a-f]{7,40}) -->/;
-const BLOCK = /^\s*<!-- pr-proof:start head=[0-9a-f]{7,40} -->[\s\S]*?<!-- pr-proof:end -->\s*/;
+export const START = /^\s*<!-- issue-proof:start head=([0-9a-f]{7,40}) -->/;
+const BLOCK = /^\s*<!-- issue-proof:start head=[0-9a-f]{7,40} -->[\s\S]*?<!-- issue-proof:end -->\s*/;
 
 /** Puts the block at the top of the body, replacing the one already there; the rest is kept byte for byte. */
 export function applyBlock(body: string, block: string, head: string): string {
   const rest = body.replace(BLOCK, "").replace(/^\s+/, "");
-  const wrapped = `<!-- pr-proof:start head=${head} -->\n${block.trim()}\n<!-- pr-proof:end -->`;
+  const wrapped = `<!-- issue-proof:start head=${head} -->\n${block.trim()}\n<!-- issue-proof:end -->`;
   return rest ? `${wrapped}\n\n${rest}` : `${wrapped}\n`;
 }
 
@@ -161,9 +161,9 @@ export function blockHead(body: string): string | undefined {
 export const RISKS = ["low", "medium", "high"] as const;
 export type Risk = (typeof RISKS)[number];
 export const RISK_LABELS: Record<Risk, { name: string; color: string; description: string }> = {
-  low: { name: "risk:low", color: "0e8a16", description: "pr-proof: risco de merge baixo" },
-  medium: { name: "risk:medium", color: "fbca04", description: "pr-proof: risco de merge medio" },
-  high: { name: "risk:high", color: "b60205", description: "pr-proof: risco de merge alto" },
+  low: { name: "risk:low", color: "0e8a16", description: "issue-proof: risco de merge baixo" },
+  medium: { name: "risk:medium", color: "fbca04", description: "issue-proof: risco de merge medio" },
+  high: { name: "risk:high", color: "b60205", description: "issue-proof: risco de merge alto" },
 };
 
 // --- git, gh and processes ---
@@ -358,7 +358,7 @@ async function publish(arg: string, blockFile: string, head: string, risk: Risk,
     await writeFile(bodyOut, body);
     process.stdout.write(`${bodyOut}\n`);
   } else {
-    const input = path.join(path.dirname(path.resolve(blockFile)), `pr-proof-body-${ref.number}.json`);
+    const input = path.join(path.dirname(path.resolve(blockFile)), `issue-proof-body-${ref.number}.json`);
     await writeFile(input, JSON.stringify({ body }));
     await gh(["api", "-X", "PATCH", `repos/${ref.owner}/${ref.repo}/pulls/${ref.number}`, "--input", input, "--jq", ".html_url"]);
   }
@@ -413,10 +413,10 @@ export function parseDuration(text: string): number {
   return Number(match[1]) * { s: 1_000, m: 60_000, h: 3_600_000 }[match[2] as "s" | "m" | "h"];
 }
 
-const USAGE = `Usage: pr-proof.mts signals <repo> <out-dir> [--base <ref>]
-       pr-proof.mts red-green <repo> <out-dir> [--base <ref>] --keep <path>... [--timeout 15m] -- <command> [args...]
-       pr-proof.mts publish <owner/repo#number> <block.md> --head <sha> --risk low|medium|high [--body-out <file>]
-       pr-proof.mts status <owner/repo#number>
+const USAGE = `Usage: issue-proof.mts signals <repo> <out-dir> [--base <ref>]
+       issue-proof.mts red-green <repo> <out-dir> [--base <ref>] --keep <path>... [--timeout 15m] -- <command> [args...]
+       issue-proof.mts publish <owner/repo#number> <block.md> --head <sha> --risk low|medium|high [--body-out <file>]
+       issue-proof.mts status <owner/repo#number>
 `;
 
 async function main(argv: string[]): Promise<number> {

@@ -1,5 +1,5 @@
 name = "issue-reviewer"
-description = "Triador somente leitura da skill overnight. Le uma issue ja baixada e o checkout e devolve a ficha em JSON."
+description = "Triador somente leitura da skill issue-autopilot. Le uma issue ja baixada e o checkout e devolve a ficha em JSON."
 model = "gpt-6.2-sol"
 model_reasoning_effort = "medium"
 developer_instructions = """

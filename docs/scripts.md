@@ -15,15 +15,15 @@ Regras de onde fica cada script e como escreve-lo: "Pastas da skill" em [writing
 | `council-panel.mts` | `skills/council/scripts/` | Resolve slots deterministicos (`plan`), verifica integridade do checkout (`snapshot`/`record-t3`) e executa revisores CLI em paralelo (`run`). |
 | `github-read.mts` | `skills/github-read/scripts/` | Grava issue ou PR do GitHub numa pasta local. |
 | `what-next.mts` | `skills/what-next/scripts/` | Lista issues e PRs abertos do usuario com inatividade e sinais do GitHub, e carimba a ultima triagem no corpo. |
-| `overnight.mts` | `skills/overnight/scripts/` | Confere a maquina, coleta e enfileira as issues da rodada noturna, reivindica e bloqueia issue. |
-| `pr-proof.mts` | `skills/pr-proof/scripts/` | Levanta sinais de risco do diff, roda a prova de falha na base (`red-green`) e publica o bloco de prova no PR. |
+| `issue-autopilot.mts` | `skills/issue-autopilot/scripts/` | Confere a maquina, coleta e enfileira as issues da rodada do `issue-autopilot`, reivindica e bloqueia issue. |
+| `issue-proof.mts` | `skills/issue-proof/scripts/` | Levanta sinais de risco do diff, roda a prova de falha na base (`red-green`) e publica o bloco de prova no PR. |
 | `doc-refs.mts` | `skills/ban-docs/scripts/` | Lista links, ancoras, caminhos e scripts citados em Markdown que nao resolvem, e com `--cited-by` as linhas que citam um arquivo. |
 
 ## Revisores isolados no Codex (`codex-review.mts`)
 
 Papel revisor e todo agente Codex com nome `<nome>-reviewer`; o executor recusa os demais, como `pr-observer`.
 
-Os revisores das skills (`review-loop` e `ban-*`) e o triador de `overnight` (`issue-reviewer`) rodam por `codex-review.mts` em sessoes independentes do Codex CLI. Cada processo recebe `read-only` e aprovacao `never`, sem historico da implementacao. A sessao principal continua com escrita. Subagentes nativos nao sao usados nessa rota, pois herdariam as permissoes da sessao principal.
+Os revisores das skills (`review-loop` e `ban-*`) e o triador de `issue-autopilot` (`issue-reviewer`) rodam por `codex-review.mts` em sessoes independentes do Codex CLI. Cada processo recebe `read-only` e aprovacao `never`, sem historico da implementacao. A sessao principal continua com escrita. Subagentes nativos nao sao usados nessa rota, pois herdariam as permissoes da sessao principal.
 
 O executor le o modelo, o papel e o esforco padrao do TOML compilado do papel, em `../agents/<papel>.toml` ao lado da pasta de scripts instalada. Antes de iniciar, comprova a negacao de escrita pelo sandbox em arquivo temporario. Inicia o Codex numa pasta neutra, com `--ignore-user-config`, sem apps, plugins, memoria ou delegacao; configuracoes pessoais e do projeto nao injetam MCP ou permissoes mais amplas. A autenticacao continua pelo mecanismo normal do Codex, sem copiar credenciais. O briefing deve incluir as instrucoes aplicaveis ao repositorio revisado.
 

@@ -8,4 +8,9 @@ node {{SCRIPTS_DIR}}/codex-review.mts issue-reviewer <rodada>/triage/<numero> --
 
 Leia a ficha no `review.md` quando o executor confirmar o isolamento. Sem essa confirmacao, deixe a issue de fora com o motivo "triagem sem isolamento".
 
-Implementacao e varredura: dentro do T3 Code, siga [references/t3.md](references/t3.md). Fora dele, siga o fallback do nucleo.
+Dentro do T3 Code:
+
+- Implementacao, varredura e conferencia da agenda: siga [references/t3.md](references/t3.md).
+- Prova: subagente nativo, um por PR, com o briefing preenchido de [references/proof-briefing.md](references/proof-briefing.md).
+
+Fora do T3 Code: siga o fallback do nucleo para implementacao e prova.

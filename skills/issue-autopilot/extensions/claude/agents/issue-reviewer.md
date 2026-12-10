@@ -1,6 +1,6 @@
 ---
 name: issue-reviewer
-description: Triador somente leitura da skill overnight. Le uma issue ja baixada e o checkout e devolve a ficha em JSON. Acionado pela conversa principal com o briefing da ficha.
+description: Triador somente leitura da skill issue-autopilot. Le uma issue ja baixada e o checkout e devolve a ficha em JSON. Acionado pela conversa principal com o briefing da ficha.
 model: sonnet
 effort: medium
 tools: Read, Grep, Glob

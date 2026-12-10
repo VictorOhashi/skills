@@ -15,7 +15,7 @@ import {
   validateCard,
   type Candidate,
   type Card,
-} from "./overnight.mts";
+} from "./issue-autopilot.mts";
 
 const VIEWER = "me";
 const SCOPE = { repo: "acme/app", viewer: VIEWER, trust: new Set<string>() };
@@ -65,8 +65,8 @@ function card(overrides: Partial<Card> = {}): Card {
 
 test("searchQueries keeps the user's filter and adds the run scope", () => {
   const q = searchQueries("acme/app", "is:issue is:open label:melhoria no:assignee -label:auto-fix", VIEWER);
-  assert.equal(q.fresh, 'repo:acme/app is:issue is:open label:melhoria -label:auto-fix no:assignee -label:"overnight" -label:"overnight:retry" -label:"overnight:blocked"');
-  assert.equal(q.orphans, 'repo:acme/app is:issue is:open label:melhoria -label:auto-fix assignee:me label:"overnight" -label:"overnight:blocked"');
+  assert.equal(q.fresh, 'repo:acme/app is:issue is:open label:melhoria -label:auto-fix no:assignee -label:"autopilot" -label:"autopilot:retry" -label:"autopilot:blocked"');
+  assert.equal(q.orphans, 'repo:acme/app is:issue is:open label:melhoria -label:auto-fix assignee:me label:"autopilot" -label:"autopilot:blocked"');
 });
 
 test("searchQueries cannot widen the run to another repo, owner or to PRs", () => {

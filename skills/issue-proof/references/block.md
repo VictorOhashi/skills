@@ -1,6 +1,6 @@
 # Bloco do PR
 
-O script envolve o bloco com os marcadores `pr-proof` e o SHA do head; escreva so o conteudo. O alerta segue o nivel: Baixo `> [!NOTE]`, Medio `> [!WARNING]`, Alto `> [!CAUTION]`.
+O script envolve o bloco com os marcadores `issue-proof` e o SHA do head; escreva so o conteudo. O alerta segue o nivel: Baixo `> [!NOTE]`, Medio `> [!WARNING]`, Alto `> [!CAUTION]`.
 
 ```markdown
 > [!WARNING]
