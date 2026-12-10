@@ -29,6 +29,7 @@ As skills nao funcionam copiando a pasta como esta. Um build junta `SKILL.md` co
 | [`ui-principles`](skills/ui-principles/SKILL.md) | Principios de design de interface para desenhar e revisar telas: hierarquia, estados, texto, interacao, motion. |
 | [`verification`](skills/verification/SKILL.md) | Menor verificacao suficiente antes de afirmar que funciona. |
 | [`visual-plan`](skills/visual-plan/SKILL.md) | Planos, diagnosticos e status como diagramas e tabelas. |
+| [`what-next`](skills/what-next/SKILL.md) | Triagem das issues e PRs abertos do usuario, cruzada com as threads de todas as maquinas. |
 | [`writing-guide`](skills/writing-guide/SKILL.md) | Regras de redacao para texto executado ao pe da letra. |
 
 ## Estrutura
