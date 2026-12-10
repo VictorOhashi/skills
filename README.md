@@ -17,6 +17,8 @@ As skills nao funcionam copiando a pasta como esta. Um build junta `SKILL.md` co
 | [`council`](skills/council/SKILL.md) | Painel paralelo de revisores independentes (multi-harness/multi-modelo) por criterios verificaveis de aceite. |
 | [`github-read`](skills/github-read/SKILL.md) | Le issue ou PR do GitHub inteiro para uma pasta local. |
 | [`implementation`](skills/implementation/SKILL.md) | Causa raiz, tipagem forte, migracao de legado e comentarios uteis. |
+| [`issue-autopilot`](skills/issue-autopilot/SKILL.md) | Rodada autonoma, por tarefa agendada, que resolve issues sem responsavel de uma busca, das menores para as maiores, ate o PR pronto para revisao e provado por `issue-proof`. |
+| [`issue-proof`](skills/issue-proof/SKILL.md) | Prova real e risco de merge de um PR, num bloco no topo do corpo e na label `risk:*`. |
 | [`planning`](skills/planning/SKILL.md) | Analise e plano com causa raiz, contratos e escopo controlado. |
 | [`pr-format`](skills/pr-format/SKILL.md) | Titulo, descricao e evidencias de pull requests. |
 | [`pr-prints`](skills/pr-prints/SKILL.md) | Prints de mudanca visual anexados a PR ou issue. |
