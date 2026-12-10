@@ -32,7 +32,7 @@ const BULK = /(^|\/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock|bun\.lockb?|C
 
 /**
  * Path heuristics for selecting the review tier. Skills cannot import each other's scripts, so
- * `send`'s pr-state script keeps its own copy; change both together. Authentication and payment also
+ * `send`'s pr-state script and `pr-proof`'s script keep their own copies; change the three together. Authentication and payment also
  * match camelCase words (`useAuth.ts`, `PaymentService.ts`).
  */
 const RISK: [string, RegExp[]][] = [

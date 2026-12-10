@@ -215,8 +215,8 @@ export function parseThreadPage(payload: unknown): { threads: Thread[]; cursor: 
 
 /**
  * Path heuristics for review context. Skills cannot
- * import each other's scripts, so `review-loop`'s review-scope script keeps its own copy; change both
- * together. Authentication and payment also match camelCase words (`useAuth.ts`, `PaymentService.ts`).
+ * import each other's scripts, so `review-loop`'s review-scope script and `pr-proof`'s script keep their
+ * own copies; change the three together. Authentication and payment also match camelCase words (`useAuth.ts`, `PaymentService.ts`).
  */
 const RISK: [string, RegExp[]][] = [
   ["CI workflow", [/(^|\/)(\.github\/(workflows|actions)|\.circleci)\/|(^|\/)(\.gitlab-ci\.ya?ml|Jenkinsfile)$/]],
