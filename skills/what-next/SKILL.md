@@ -61,14 +61,16 @@ Use os status do quadro de andamento de `visual-plan`, um por item:
 Rode este passo para itens bloqueados e esquecidos, ate 10 por rodada. Liste os demais sem analise e ofereca a proxima rodada.
 
 1. Leia o item com `github-read` e as ultimas mensagens das threads ligadas.
-2. Escreva a decisao que falta em uma linha: "D<n> (owner/repo#numero): A (recomendado), porque ...".
+2. Escreva a decisao que falta em uma linha: "D<n> (<itens>): A (recomendado), porque ...". Cite os itens pela regra de citacao do passo 5.
 3. Se o item perdeu o motivo de existir, recomende fechar como nao planejado, com o motivo em uma linha.
 
 Nao tome a decisao pelo usuario. A decisao entra no lote como proposta.
 
 ## 5. Apresentar
 
-1. Monte o quadro de andamento pela skill `visual-plan`: decisoes D<n> no topo e uma linha por item com status, marca de esquecido, threads com maquina e link (ou "sem thread"), uma linha do estado e a proposta.
+Cite toda issue e todo PR como link Markdown `[owner/repo#numero](URL)`, igual ao `items.md`, em toda resposta ao usuario, inclusive no relatorio do passo 6. Nao use `#numero` sozinho nem numero sem link. A URL de um item vem do `items.json`. Para issue ou PR fora dele, use `https://github.com/<owner>/<repo>/issues/<numero>`; o GitHub redireciona para o PR.
+
+1. Monte o quadro de andamento pela skill `visual-plan`: decisoes D<n> no topo e uma linha por item com o item, o titulo curto, o status, marca de esquecido, threads com maquina e link (ou "sem thread"), uma linha do estado e a proposta.
 2. Abaixo, liste o lote numerado de acoes propostas:
    - carimbo da ultima triagem em todos os itens do quadro;
    - issues para fechar como concluidas;
