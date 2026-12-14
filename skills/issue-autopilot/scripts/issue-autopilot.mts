@@ -70,7 +70,7 @@ export type Planned = { candidate: Candidate; card: Card | undefined; reason: st
 
 export function parseRef(arg: string): Ref {
   const text = arg.trim();
-  const match = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/(\d+)(?:[/?#].*)?$/.exec(text)
+  const match = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(?:issues|pull)\/(\d+)(?:[/?#].*)?$/.exec(text)
     ?? /^([\w.-]+)\/([\w.-]+)#(\d+)$/.exec(text);
   if (!match?.[1] || !match[2] || !match[3]) throw new Error(`Expected owner/repo#number or an issue URL, got: ${arg}`);
   return { owner: match[1], repo: match[2], number: Number(match[3]) };
@@ -324,6 +324,7 @@ export function renderQueue(queue: Planned[], left: Planned[]): string {
 
 /** Re-checks an issue right before the reservation; undefined means the run may reserve it. */
 export function reserveBlocker(now: Current, candidate: Candidate, viewer: string): string | undefined {
+  if (candidate.skip) return `left out by inspect: ${candidate.skip}`;
   const reason = blocker(now, viewer);
   if (reason) return reason;
   if (now.updatedAt !== candidate.updatedAt) return "issue changed after triage";

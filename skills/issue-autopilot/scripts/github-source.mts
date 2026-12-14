@@ -12,7 +12,7 @@ export type Mode = "open" | "mine";
 
 /**
  * The user's filter picks the issues; the source adds the repository scope. Terms that could widen
- * the list past the repository, or that the mode sets itself, are dropped; boolean syntax is refused.
+ * the list past the repository, or that the mode sets itself (`author:` in `mine`), are dropped; boolean syntax is refused.
  * `open`: issues nobody holds, plus the run's own orphans. `mine`: issues assigned to the viewer,
  * plus issues the viewer wrote that nobody holds.
  */
@@ -20,7 +20,8 @@ export function searchQueries(repo: string, query: string, viewer: string, mode:
   if (/(^|\s)(OR|AND|NOT)(\s|$)|[()]/.test(query)) throw new Error("--query must be a plain filter, without OR, AND, NOT or parentheses");
   const own = query
     .split(/\s+/)
-    .filter((t) => t && !/^-?(no:assignee|assignee:\S*|author:\S*|repo:\S*|org:\S*|user:\S*|owner:\S*|is:(open|closed|issue|pr|pull-request)|state:\S*)$/i.test(t))
+    .filter((t) => t && !/^-?(no:assignee|assignee:\S*|repo:\S*|org:\S*|user:\S*|owner:\S*|is:(open|closed|issue|pr|pull-request)|state:\S*)$/i.test(t))
+    .filter((t) => mode !== "mine" || !/^-?author:\S*$/i.test(t))
     .join(" ");
   const scope = `repo:${repo} is:issue is:open${own ? ` ${own}` : ""}`;
   const quoted = (key: LabelKey): string[] => labelNames(key).map((name) => `"${name}"`);

@@ -9,6 +9,7 @@ test("open mode lists the issues nobody holds and the run's own orphans", () => 
   const [orphans, fresh] = searchQueries("acme/app", "is:issue is:open label:melhoria no:assignee -label:auto-fix", "me", "open");
   assert.equal(orphans, `repo:acme/app is:issue is:open label:melhoria -label:auto-fix assignee:me label:"autopilot:assumida","autopilot" ${NOT_BLOCKED}`);
   assert.equal(fresh, `repo:acme/app is:issue is:open label:melhoria -label:auto-fix no:assignee ${NONE}`);
+  assert.ok(searchQueries("acme/app", "-author:app/dependabot", "me", "open").every((q) => q.includes("-author:app/dependabot")));
 });
 
 test("mine mode lists the viewer's issues and the unassigned ones the viewer wrote", () => {

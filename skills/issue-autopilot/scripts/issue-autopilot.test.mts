@@ -198,6 +198,7 @@ test("reserveBlocker refuses a changed, taken or already claimed issue", () => {
   assert.match(reserveBlocker({ ...base, labels: [LABELS.claimed.name] }, c, VIEWER) ?? "", /already claimed/);
   assert.match(reserveBlocker({ ...base, state: "CLOSED" }, c, VIEWER) ?? "", /not open/);
   assert.match(reserveBlocker({ ...base, openPrs: ["u"] }, c, VIEWER) ?? "", /open PR/);
+  assert.match(reserveBlocker(base, candidate({ skip: "outside acme/app" }), VIEWER) ?? "", /left out by inspect: outside/);
 });
 
 test("reserveBlocker lets an orphan be retried once", () => {
@@ -224,8 +225,8 @@ test("unreadable keeps a list entry out of triage with the last line of the erro
 });
 
 test("parseList reads references and URLs, skips comments and duplicates", () => {
-  const refs = parseList("# picked by the user\nacme/app#7\n\nhttps://github.com/acme/app/issues/9\nAcme/App#7\n");
-  assert.deepEqual(refs.map((r) => r.number), [7, 9]);
+  const refs = parseList("# picked by the user\nacme/app#7\n\nhttps://github.com/acme/app/issues/9\nAcme/App#7\nhttps://github.com/acme/app/pull/11\n");
+  assert.deepEqual(refs.map((r) => r.number), [7, 9, 11]);
   assert.throws(() => parseList("acme/app 7"), /Expected owner\/repo#number/);
 });
 
