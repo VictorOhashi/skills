@@ -1,6 +1,6 @@
 ---
 name: verification
-description: Comprova uma mudanca com a menor verificacao suficiente, criterio do que testar, validacao de UI e conformidade com o design system. Use antes de afirmar que algo funciona, antes de publicar e antes de declarar um PR pronto para merge.
+description: Comprova uma mudanca com a menor verificacao suficiente, criterio do que testar, validacao de UI e conformidade com o design system. Use antes de afirmar que algo funciona, ao rodar testes, lint, typecheck ou o gate local, antes de publicar e antes de declarar um PR pronto para merge.
 ---
 
 # Verificacao
