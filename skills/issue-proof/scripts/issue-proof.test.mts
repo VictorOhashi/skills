@@ -15,6 +15,7 @@ import {
   parseChanges,
   parsePrRef,
   redGreen,
+  riskLabelChanges,
   signals,
   verdict,
   type Run,
@@ -98,6 +99,13 @@ test("applyBlock leaves a marker quoted further down untouched", () => {
   const body = applyBlock(quoted, "> [!NOTE]", HEAD);
   assert.equal(blockHead(body), HEAD);
   assert.ok(body.includes(`head=${"c".repeat(40)}`));
+});
+
+test("riskLabelChanges writes the autopilot:risco-* name and clears the old risk:* name", () => {
+  assert.deepEqual(riskLabelChanges([], "medium"), { add: "autopilot:risco-medio", remove: [] });
+  assert.deepEqual(riskLabelChanges(["bug", "risk:low"], "high"), { add: "autopilot:risco-alto", remove: ["risk:low"] });
+  assert.deepEqual(riskLabelChanges(["autopilot:risco-alto", "risk:high"], "low"), { add: "autopilot:risco-baixo", remove: ["autopilot:risco-alto", "risk:high"] });
+  assert.deepEqual(riskLabelChanges(["autopilot:risco-baixo"], "low"), { add: undefined, remove: [] });
 });
 
 test("parsePrRef accepts PR URLs and owner/repo#number", () => {
