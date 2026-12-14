@@ -8,7 +8,7 @@ Como montar a lista de issues de uma rodada antes de iniciar `issue-autopilot`. 
 | --- | --- | --- |
 | Busca | Tarefa agendada ou usuario na conversa, com um filtro do GitHub | Issues sem responsavel do filtro, mais as orfas da rodada |
 | Leftovers | Tarefa agendada que pega o que ficou parado | Issues do usuario no filtro, sem thread ativa em nenhuma maquina |
-| Manual | Usuario na conversa | As referencias que o usuario enviou, sem filtro; a rodada roda `inspect` com `--picked` |
+| Manual | Usuario na conversa | As referencias que o usuario enviou, sem filtro; so esta fonte roda `inspect` com `--picked` |
 
 ## Busca
 

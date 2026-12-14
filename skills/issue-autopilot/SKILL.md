@@ -32,7 +32,7 @@ A rodada ativa pela mensagem que a inicia: o prompt de uma tarefa agendada criad
 | Repositorios ou organizacoes de referencia, so leitura | nao | nenhum |
 | Tempo por issue de esforco L | nao | 150 min |
 
-A skill nao escolhe issues: ela trabalha so a lista recebida. Para montar a lista a partir de uma busca do GitHub, a tarefa agendada segue [references/sources.md](references/sources.md).
+A skill nao escolhe issues: ela trabalha so a lista recebida. Para montar a lista a partir de uma busca do GitHub, a tarefa agendada ou o usuario segue [references/sources.md](references/sources.md).
 
 Lista vazia: encerre com "lista vazia". Outro item obrigatorio faltando ou origem incerta: rode so os passos 1 a 4, como simulacao, e encerre com o relatorio, sem reservar issue.
 
@@ -74,7 +74,7 @@ Grave a lista em `<rodada>/list.txt`, uma referencia por linha, e rode:
 node <pasta da skill>/scripts/issue-autopilot.mts inspect <rodada> --repo <owner/repo> --list <rodada>/list.txt [--trust <login,...>] [--picked]
 ```
 
-Passe `--picked` quando a lista vier do usuario na conversa: as issues dela contam mesmo com autor fora da org. Sem `--picked`, issue de autor fora da org (nem membro nem colaborador) ou bot fica marcada para pular, salvo login em `--trust`.
+Passe `--picked` so com a fonte Manual, referencias que o usuario enviou: as issues dela contam mesmo com autor fora da org. Sem `--picked`, issue de autor fora da org (nem membro nem colaborador) ou bot fica marcada para pular, salvo login em `--trust`.
 
 O script tambem marca para pular a referencia ilegivel (PR ou issue inexistente) e a issue de outro repositorio, fechada, ja fechada por PR aberto, atribuida a outra pessoa, com `autopilot:bloqueada` ou com `autopilot:assumida` sem responsavel. O `reserve` recusa toda issue marcada para pular.
 
