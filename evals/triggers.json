@@ -33,7 +33,7 @@
     { "prompt": "quais estados de erro, vazio e carregamento essa lista deveria ter?", "expect": "ui-principles" },
     { "prompt": "revisa esse AGENTS.md para um agente seguir ao pe da letra", "expect": "writing-guide", "avoid": ["ban-docs"] },
     { "prompt": "escreve o briefing do subagente que vai revisar o diff", "expect": "writing-guide" },
-    { "prompt": "edita a skill council para ficar mais curta", "expect": "writing-guide" },
+    { "prompt": "edita a skill council para ficar mais curta", "expect": "writing-guide", "avoid": ["ban-docs"] },
     { "prompt": "os agentes sempre esquecem de rodar a migration nesse repo, impede que isso se repita", "expect": "retro-repo" },
     { "prompt": "transforma essa correcao que eu te fiz em uma protecao verificavel no repositorio", "expect": "retro-repo" },
     { "prompt": "corrige o bug da migration que quebrou o cadastro", "expect": "implementation", "accept": ["planning"], "avoid": ["retro-repo"] },

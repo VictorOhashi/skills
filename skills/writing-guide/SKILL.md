@@ -1,6 +1,6 @@
 ---
 name: writing-guide
-description: Regras de redacao para texto que um agente ou uma pessoa executa ao pe da letra. Use ao escrever ou revisar skills, AGENTS.md, CLAUDE.md, arquivos de agente, briefings de subagente e templates de issue e PR do GitHub, em qualquer repositorio.
+description: Regras de redacao para texto que um agente ou uma pessoa executa ao pe da letra. Use ao escrever, editar ou revisar skills, AGENTS.md, CLAUDE.md, arquivos de agente, briefings de subagente e templates de issue e PR do GitHub, em qualquer repositorio.
 ---
 
 # Guia de redacao
