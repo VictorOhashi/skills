@@ -1,8 +1,8 @@
 {
   "cases": [
     { "prompt": "terminei a implementacao, abre o PR e acompanha o CI ate ficar pronto pra merge", "expect": "send" },
-    { "prompt": "o CI do PR quebrou, verifica e corrige ate ficar verde", "expect": "send" },
-    { "prompt": "abre o PR dessa branch", "expect": "send", "avoid": ["send-full"] },
+    { "prompt": "o CI do PR quebrou, verifica e corrige ate ficar verde", "expect": "send", "avoid": ["verification"] },
+    { "prompt": "abre o PR dessa branch", "expect": "send", "avoid": ["send-full", "verification"] },
     { "prompt": "full send nessa tarefa", "expect": "send-full" },
     { "prompt": "pode mergear o PR quando estiver pronto", "expect": "send-full", "avoid": ["send"] },
     { "prompt": "reescreve o titulo e a descricao do PR 42 seguindo o padrao", "expect": "pr-format", "avoid": ["send"] },
@@ -13,6 +13,7 @@
     { "prompt": "antes do push final, passa um revisor independente nessa entrega", "expect": "review-loop", "avoid": ["ban-bad-patterns", "ban-comments", "ban-docs", "ban-tests"] },
     { "prompt": "confirma que essa mudanca realmente funciona antes de dizer que terminou", "expect": "verification" },
     { "prompt": "qual o menor teste que comprova esse fix?", "expect": "verification", "avoid": ["implementation"] },
+    { "prompt": "commitei a correcao; roda o gate local antes do push", "expect": "verification", "avoid": ["send", "implementation"] },
     { "prompt": "analisa essa issue e me propoe um plano antes de implementar", "expect": "planning", "accept": ["github-read"] },
     { "prompt": "por que esse bug acontece? investiga a causa raiz antes de mexer no codigo", "expect": "planning" },
     { "prompt": "me faz um plano para trocar o cache em memoria por Redis", "expect": "planning" },
@@ -37,6 +38,7 @@
     { "prompt": "os agentes sempre esquecem de rodar a migration nesse repo, impede que isso se repita", "expect": "retro-repo" },
     { "prompt": "transforma essa correcao que eu te fiz em uma protecao verificavel no repositorio", "expect": "retro-repo" },
     { "prompt": "corrige o bug da migration que quebrou o cadastro", "expect": "implementation", "accept": ["planning"], "avoid": ["retro-repo"] },
+    { "prompt": "corrige o teste quebrado do calculo de frete", "expect": "implementation", "accept": ["planning"], "avoid": ["verification"] },
     { "prompt": "limpa os comentarios desnecessarios, codigo comentado e TODOs desse diff", "expect": "ban-comments" },
     { "prompt": "tira os comentarios que so narram o codigo nesse PR", "expect": "ban-comments", "avoid": ["ban-docs"] },
     { "prompt": "enxuga esse CLAUDE.md, tem muita instrucao que o agente seguiria de qualquer jeito", "expect": "ban-docs", "avoid": ["ban-comments", "writing-guide"] },
