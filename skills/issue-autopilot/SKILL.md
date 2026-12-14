@@ -27,7 +27,7 @@ A rodada ativa pela instrucao de uma tarefa agendada criada a pedido do usuario.
 | Logins de fora da org cujas issues contam (`--trust`) | nao | nenhum |
 | Maximo de issues | nao | 5 |
 | Esforco maximo | nao | L |
-| Prazo da rodada (hora local) | nao | inicio + 5 h |
+| Prazo da rodada: hora local ou duracao a partir do inicio | nao | inicio + 6 h |
 | Tempo por issue | nao | 90 min |
 | Repositorios ou organizacoes de referencia, so leitura | nao | nenhum |
 | Tempo por issue de esforco L | nao | 150 min |
@@ -47,6 +47,8 @@ Os agentes que implementam e provam recebem a concessao pelo briefing, que e men
 O script cria as labels que faltarem no repositorio. Ao bloquear, ele tira `autopilot:retry`: quando o usuario remove `autopilot:blocked`, a proxima rodada retoma a issue como orfa.
 
 ## 1. Preparar
+
+Fixe o prazo da rodada ao comecar. Hora local que ja passou quando a rodada comeca, como num disparo manual fora do horario da agenda, vale como inicio + 6 h; registre isso no relatorio.
 
 1. Crie a pasta da rodada com `node {{SCRIPTS_DIR}}/artifacts.mts new issue-autopilot --repo <checkout>`. Todos os arquivos da rodada ficam nela.
 2. Confira a maquina:
