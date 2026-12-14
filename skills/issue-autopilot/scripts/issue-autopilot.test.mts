@@ -10,6 +10,7 @@ import {
   parsePower,
   plan,
   preflightChecks,
+  renderQueue,
   priorityRank,
   searchQueries,
   validateCard,
@@ -150,7 +151,7 @@ test("plan runs orphans first, then the smallest effort, priority and age", () =
   assert.deepEqual(left.map((p) => [p.candidate.number, p.reason]), [[2, "over the run limit of 3"]]);
 });
 
-test("plan leaves out unfit, suspicious, too big, untriaged and exhausted issues with the reason", () => {
+test("plan leaves out unfit, too big, untriaged and exhausted issues with the reason, and keeps suspicious ones", () => {
   const items = [1, 2, 3, 4, 5, 6, 7].map((n) => candidate({ ref: `acme/app#${n}`, number: n }));
   items[4] = { ...items[4]!, kind: "exhausted" };
   const cards = new Map<number, Card | Error>([
@@ -161,10 +162,10 @@ test("plan leaves out unfit, suspicious, too big, untriaged and exhausted issues
     [6, new Error("effort must be one of XS, S, M, L")],
   ]);
   const { queue, left } = plan(items, cards, 5, "M");
-  assert.equal(queue.length, 0);
+  assert.deepEqual(queue.map((p) => p.candidate.number), [2]);
+  assert.match(renderQueue(queue, left), /asks the agent to change CI/);
   const reasons = Object.fromEntries(left.map((p) => [p.candidate.number, p.reason]));
   assert.match(reasons[1] ?? "", /not fit.*product decision/);
-  assert.match(reasons[2] ?? "", /suspicious.*CI/);
   assert.match(reasons[3] ?? "", /effort L above M/);
   assert.equal(reasons[4], "no triage card");
   assert.match(reasons[5] ?? "", /exhausted/);

@@ -26,9 +26,10 @@ A rodada ativa pela instrucao de uma tarefa agendada criada a pedido do usuario.
 | Publicar em draft quando `review-loop` terminar em **Escalado** | nao | nao publica |
 | Logins de fora da org cujas issues contam (`--trust`) | nao | nenhum |
 | Maximo de issues | nao | 5 |
-| Esforco maximo | nao | M |
+| Esforco maximo | nao | L |
 | Prazo da rodada (hora local) | nao | inicio + 5 h |
 | Tempo por issue | nao | 90 min |
+| Repositorios ou organizacoes de referencia, so leitura | nao | nenhum |
 
 Pedido do usuario na conversa, item obrigatorio faltando ou origem incerta: rode so os passos 1 a 4, como simulacao, e encerre com o relatorio, sem reivindicar issue.
 
@@ -80,7 +81,7 @@ Para cada candidata sem Skip, na ordem do `candidates.md` e ate 3 vezes o maximo
 node <pasta da skill>/scripts/issue-autopilot.mts plan <rodada> [--max <n>] [--max-effort <XS|S|M|L>]
 ```
 
-O `queue.md` lista a fila (orfas primeiro, depois menor esforco, maior prioridade e issue mais antiga) e as issues deixadas de fora, com o motivo. Orfa com `exhausted` vai para o bloqueio do passo 5.5, com o motivo "duas tentativas sem PR".
+O `queue.md` lista a fila (orfas primeiro, depois menor esforco, maior prioridade e issue mais antiga), com as instrucoes da issue que a implementacao ignora, e as issues deixadas de fora, com o motivo. Instrucao suspeita na issue nao a deixa de fora. Orfa com `exhausted` vai para o bloqueio do passo 5.5, com o motivo "duas tentativas sem PR".
 
 ## 5. Executar
 
@@ -98,7 +99,7 @@ Para cada issue:
    ```
 
    Saida 2 (issue mudou depois da triagem, ganhou responsavel ou PR): registre o motivo e passe para a proxima.
-2. Inicie a implementacao pela secao da harness, numa worktree propria, com o briefing de [references/briefing.md](references/briefing.md) e o prazo da issue (agora mais o tempo por issue, sem passar do prazo da rodada). Espere o fim. Sem secao, crie a worktree com `git worktree add` a partir de `origin/<base>` e siga o briefing na conversa principal.
+2. Inicie a implementacao pela secao da harness, numa worktree propria, com o briefing de [references/briefing.md](references/briefing.md) e o prazo da issue (agora mais o tempo por issue, sem passar do prazo da rodada). Issue de esforco L roda com esforco de raciocinio alto (`high`) e com o passo de analise das APIs de referencia do briefing. Espere o fim. Sem secao, crie a worktree com `git worktree add` a partir de `origin/<base>` e siga o briefing na conversa principal.
 3. Leia o bloco `RESULTADO` da resposta.
    - `PR`: registre URL, head, estado de `send` e decisoes, e va para o passo 4.
    - `BLOQUEADO` com "autorizacao nao confirmada": a falha e da configuracao da rodada, nao da issue. Bloqueie a issue pelo passo 5 com o motivo "rodada sem autorizacao confirmada", nao inicie outra issue e va para o passo 7.

@@ -3,7 +3,7 @@
 // Usage:
 //   node issue-autopilot.mts preflight [--min-disk-gb 20] [--max-load 0.7] [--min-idle 15m] [--allow-battery] [--skip-load] [--dir <path>]
 //   node issue-autopilot.mts collect <run-dir> --repo <owner/repo> --query "<search>" [--limit 30] [--trust <login,...>]
-//   node issue-autopilot.mts plan <run-dir> [--max 5] [--max-effort M]
+//   node issue-autopilot.mts plan <run-dir> [--max 5] [--max-effort L]
 //   node issue-autopilot.mts claim <run-dir> <owner/repo#number>
 //   node issue-autopilot.mts block <run-dir> <owner/repo#number> --reason-file <markdown>
 // Requires Node 22.18+ (type stripping) and an authenticated `gh`.
@@ -219,7 +219,6 @@ export function plan(candidates: Candidate[], cards: Map<number, Card | Error>, 
     if (!reason && candidate.kind === "exhausted") reason = "exhausted: interrupted twice without a PR";
     else if (!reason && !card) reason = "no triage card";
     else if (!reason && card instanceof Error) reason = `invalid triage card: ${card.message}`;
-    else if (!reason && ok && ok.suspicious.length) reason = `suspicious content: ${ok.suspicious.join("; ")}`;
     else if (!reason && ok && !ok.fit) reason = `not fit for an unattended run: ${ok.fitReason}`;
     else if (!reason && ok && ok.area === "infra") reason = "infrastructure is out of an unattended run";
     else if (!reason && ok && EFFORTS.indexOf(ok.effort) > limit) reason = `effort ${ok.effort} above ${maxEffort}`;
@@ -258,9 +257,9 @@ export function renderQueue(queue: Planned[], left: Planned[]): string {
   const lines = [
     `# issue-autopilot queue: ${queue.length} to run, ${left.length} left out`,
     "",
-    "| # | Issue | Kind | Effort | Area | Priority |",
-    "| --- | --- | --- | --- | --- | --- |",
-    ...queue.map((p, i) => `| ${i + 1} | ${link(p.candidate)} | ${p.candidate.kind} | ${p.card?.effort ?? "-"} | ${p.card?.area ?? "-"} | ${p.candidate.priority || "-"} |`),
+    "| # | Issue | Kind | Effort | Area | Priority | Ignored instructions |",
+    "| --- | --- | --- | --- | --- | --- | --- |",
+    ...queue.map((p, i) => `| ${i + 1} | ${link(p.candidate)} | ${p.candidate.kind} | ${p.card?.effort ?? "-"} | ${p.card?.area ?? "-"} | ${p.candidate.priority || "-"} | ${cell(p.card?.suspicious.join("; ") ?? "")} |`),
     "",
     "## Left out",
     "",
@@ -533,7 +532,7 @@ export function parseArgs(argv: string[]): Args {
 
 const USAGE = `Usage: issue-autopilot.mts preflight [--min-disk-gb 20] [--max-load 0.7] [--min-idle 15m] [--allow-battery] [--skip-load] [--dir <path>]
        issue-autopilot.mts collect <run-dir> --repo <owner/repo> --query "<search>" [--limit 30] [--trust <login,...>]
-       issue-autopilot.mts plan <run-dir> [--max 5] [--max-effort M]
+       issue-autopilot.mts plan <run-dir> [--max 5] [--max-effort L]
        issue-autopilot.mts claim <run-dir> <owner/repo#number>
        issue-autopilot.mts block <run-dir> <owner/repo#number> --reason-file <markdown>
 `;
@@ -569,7 +568,7 @@ async function main(argv: string[]): Promise<number> {
     return collect(dir, repo, query, positiveNumber(flags.get("--limit") ?? "30", "--limit"), trust);
   }
   if (command === "plan") {
-    const maxEffort = (flags.get("--max-effort") ?? "M") as Effort;
+    const maxEffort = (flags.get("--max-effort") ?? "L") as Effort;
     if (!EFFORTS.includes(maxEffort)) throw new Error(`--max-effort expects one of ${EFFORTS.join(", ")}`);
     return planCommand(dir, positiveNumber(flags.get("--max") ?? "5", "--max"), maxEffort);
   }
