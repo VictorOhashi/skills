@@ -33,12 +33,12 @@ O checkout do catalogo e o submodulo `skills/` do checkout de perfis registrado 
 ## Procedimento
 
 1. **Linha de base.** Rode os dois relatorios dos ultimos 30 dias e o eval completo. Guarde o caminho do run salvo do eval.
-2. **Acompanhamento.** Para cada linha `aceita` do registro com acompanhamento vazio ou `a confirmar`, rode `--skill` da skill alterada, ou da skill dona da regra, em duas janelas: `--since <data - 30 dias> --until <data>` e `--since <data>`. `<data>` e o `first` da primeira versao depois da `versao anterior` do registro, lido com `--since` anterior a data do registro. Compare a linha `all` das duas janelas. Com pelo menos 10 execucoes fora de `stale` em cada janela, anote:
+2. **Acompanhamento.** Para cada linha `aceita` do registro com acompanhamento vazio ou `a confirmar`, rode `--skill` da skill alterada, ou da skill dona da regra, em duas janelas: `--since <data - 30 dias> --until <data>` e `--since <data>`. `<data>` e o `first` da primeira versao depois da `versao anterior` do registro, lido com `--since` anterior a data do registro. Com `causa` acionamento, a mudanca fica so na `description`, que nao entra no texto carregado e nao gera versao nova: `<data>` e o `mergedAt` do PR do registro (`gh pr view <PR> --json mergedAt`), com o horario completo. Compare a linha `all` das duas janelas. Com pelo menos 10 execucoes fora de `stale` em cada janela, anote:
    - `melhorou` ou `piorou`: a taxa do sinal esperado mudou pelo menos 5 pontos (correcao, interrupcao, erro de ferramenta) ou 10 pontos (`unknown`, `gate rep`), e a janela com a taxa maior tem pelo menos 3 ocorrencias confirmadas no transcript;
    - `a confirmar` quando a mediana de `turn out` subiu mais de 20%, com pelo menos 30 execucoes em cada janela. A proxima retro troca por `piorou` se a alta continuar, ou por `igual`;
    - `igual` nos demais casos.
 
-   Com amostra menor, ou se a janela anterior saiu do relatorio (transcripts apagados), deixe o acompanhamento vazio e anote o motivo.
+   Com amostra menor, sem carga da versao nova ou, em acionamento, sem merge do PR, ou se a janela anterior saiu do relatorio (transcripts apagados), deixe o acompanhamento vazio e anote o motivo.
 3. **Candidatos.** Escolha ate tres, nesta ordem:
    1. mudanca de retro anterior com acompanhamento `piorou`, ou caso de eval falhando. Para `piorou`, proponha reverter a mudanca ou corrigi-la;
    2. skill com pelo menos 10 execucoes e taxa de correcao ou de interrupcao de pelo menos o dobro da mediana das skills do catalogo com 10 execucoes ou mais, e de pelo menos 5%, com 3 ocorrencias ou mais;
@@ -65,7 +65,7 @@ O checkout do catalogo e o submodulo `skills/` do checkout de perfis registrado 
 
    Se o eval avisar que o modelo ou as instrucoes do perfil mudaram, a comparacao nao vale. Rode o eval completo sem a mudanca, nas mesmas condicoes, e use esse run como linha de base. Se a mudanca nao passar, volte ao passo 6 ou descarte o candidato. Mudanca de comportamento so em texto fica aceita provisoriamente: o passo 2 da proxima retro a confirma.
 8. **Registrar.** Acrescente ao registro uma linha por candidato decidido. Em `aceita`, anote a versao que `--skill` mostra antes da mudanca.
-9. **Publicar.** Siga o fluxo de `send`: primeiro o PR do catalogo, com a skill e os casos de eval; depois o PR do checkout de perfis, com a nova referencia do submodulo.
+9. **Publicar.** Siga o fluxo de `send`: primeiro o PR do catalogo, com a skill e os casos de eval; depois o PR do checkout de perfis, com a nova referencia do submodulo. Anote o link do PR de perfis na coluna `PR` do registro: a janela posterior do passo 2 comeca no merge dele.
 
 **Atencao:** o passo 9 consome a permissao **Publicar** de `send`.
 
