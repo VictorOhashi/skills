@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { refsOf, searchQueries } from "./github-source.mts";
+
+const NONE = '-label:"autopilot:assumida" -label:"autopilot" -label:"autopilot:retomando" -label:"autopilot:retry" -label:"autopilot:bloqueada" -label:"autopilot:blocked"';
+const NOT_BLOCKED = '-label:"autopilot:bloqueada" -label:"autopilot:blocked"';
+
+test("open mode lists the issues nobody holds and the run's own orphans", () => {
+  const [orphans, fresh] = searchQueries("acme/app", "is:issue is:open label:melhoria no:assignee -label:auto-fix", "me", "open");
+  assert.equal(orphans, `repo:acme/app is:issue is:open label:melhoria -label:auto-fix assignee:me label:"autopilot:assumida","autopilot" ${NOT_BLOCKED}`);
+  assert.equal(fresh, `repo:acme/app is:issue is:open label:melhoria -label:auto-fix no:assignee ${NONE}`);
+});
+
+test("mine mode lists the viewer's issues and the unassigned ones the viewer wrote", () => {
+  const [assigned, authored] = searchQueries("acme/app", "-label:design-handoff author:bia", "me", "mine");
+  assert.equal(assigned, `repo:acme/app is:issue is:open -label:design-handoff assignee:me ${NOT_BLOCKED}`);
+  assert.equal(authored, `repo:acme/app is:issue is:open -label:design-handoff author:me no:assignee ${NONE}`);
+});
+
+test("searchQueries cannot widen the list to another repo, owner or to PRs", () => {
+  for (const q of searchQueries("acme/app", "repo:evil/other org:evil user:evil owner:evil is:pr assignee:someone", "me", "open")) {
+    for (const term of ["evil", "is:pr", "assignee:someone"]) assert.ok(!q.includes(term), term);
+  }
+  assert.throws(() => searchQueries("acme/app", "label:a OR label:b", "me", "open"), /plain filter/);
+  assert.throws(() => searchQueries("acme/app", "(label:a)", "me", "mine"), /plain filter/);
+});
+
+test("refsOf keeps open issues of the repository once, in search order", () => {
+  const issue = (number: number, repo = "acme/app", state = "OPEN") => ({ number, state, repository: { nameWithOwner: repo } });
+  assert.deepEqual(refsOf([issue(3), issue(1), issue(3), issue(2, "evil/other"), issue(4, "acme/app", "CLOSED"), {}], "acme/app"), ["acme/app#3", "acme/app#1"]);
+});

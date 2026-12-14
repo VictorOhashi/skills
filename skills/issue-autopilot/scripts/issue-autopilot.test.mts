@@ -3,24 +3,26 @@ import { test } from "node:test";
 import {
   LABELS,
   LEGACY_LABELS,
-  claimBlocker,
+  blocker,
   parseArgs,
   parseFreeGb,
   parseIdleMs,
   parseIssue,
+  parseList,
   parsePower,
   plan,
   preflightChecks,
   renderQueue,
   priorityRank,
-  searchQueries,
+  reserveBlocker,
+  unreadable,
   validateCard,
   type Candidate,
   type Card,
 } from "./issue-autopilot.mts";
 
 const VIEWER = "me";
-const SCOPE = { repo: "acme/app", viewer: VIEWER, trust: new Set<string>() };
+const SCOPE = { repo: "acme/app", viewer: VIEWER, trust: new Set<string>(), picked: false };
 
 function node(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -45,9 +47,7 @@ function node(overrides: Record<string, unknown> = {}): Record<string, unknown> 
 }
 
 function candidate(overrides: Partial<Candidate> = {}): Candidate {
-  const parsed = parseIssue(node(), "new", SCOPE);
-  assert.ok(parsed);
-  return { ...parsed, ...overrides };
+  return { ...parseIssue(node(), SCOPE), ...overrides };
 }
 
 function card(overrides: Partial<Card> = {}): Card {
@@ -65,12 +65,6 @@ function card(overrides: Partial<Card> = {}): Card {
   };
 }
 
-test("searchQueries keeps the user's filter and adds the run scope", () => {
-  const q = searchQueries("acme/app", "is:issue is:open label:melhoria no:assignee -label:auto-fix", VIEWER);
-  assert.equal(q.fresh, 'repo:acme/app is:issue is:open label:melhoria -label:auto-fix no:assignee -label:"autopilot:assumida" -label:"autopilot" -label:"autopilot:retomando" -label:"autopilot:retry" -label:"autopilot:bloqueada" -label:"autopilot:blocked"');
-  assert.equal(q.orphans, 'repo:acme/app is:issue is:open label:melhoria -label:auto-fix assignee:me label:"autopilot:assumida","autopilot" -label:"autopilot:bloqueada" -label:"autopilot:blocked"');
-});
-
 test("the run writes only the autopilot:* names", () => {
   assert.deepEqual(Object.values(LABELS).map((l) => [l.name, l.color]), [
     ["autopilot:assumida", "d93f0b"],
@@ -78,13 +72,6 @@ test("the run writes only the autopilot:* names", () => {
     ["autopilot:bloqueada", "d93f0b"],
   ]);
   for (const l of Object.values(LABELS)) assert.match(l.description, /^Origem: skill issue-autopilot\. /);
-});
-
-test("searchQueries cannot widen the run to another repo, owner or to PRs", () => {
-  const q = searchQueries("acme/app", "repo:evil/other org:evil user:evil owner:evil is:pr assignee:someone", VIEWER);
-  for (const term of ["evil", "is:pr", "assignee:someone"]) assert.ok(!q.fresh.includes(term), term);
-  assert.throws(() => searchQueries("acme/app", "label:a OR label:b", VIEWER), /plain filter/);
-  assert.throws(() => searchQueries("acme/app", "(label:a)", VIEWER), /plain filter/);
 });
 
 test("priorityRank orders known names and puts unknown last", () => {
@@ -98,49 +85,61 @@ test("parseIssue reads priority, trust and untrusted commenters", () => {
       { authorAssociation: "NONE", author: { __typename: "User", login: "stranger" } },
       { authorAssociation: "MEMBER", author: { __typename: "Bot", login: "ci-bot" } },
     ] },
-  }), "new", SCOPE);
-  assert.equal(c?.priority, "High");
-  assert.equal(c?.priorityRank, 1);
-  assert.equal(c?.trusted, true);
-  assert.equal(c?.skip, undefined);
-  assert.deepEqual(c?.untrustedCommenters, ["stranger", "ci-bot"]);
+  }), SCOPE);
+  assert.equal(c.priority, "High");
+  assert.equal(c.priorityRank, 1);
+  assert.equal(c.trusted, true);
+  assert.equal(c.skip, undefined);
+  assert.deepEqual(c.untrustedCommenters, ["stranger", "ci-bot"]);
 });
 
-test("parseIssue skips issues from authors outside the org unless trusted by login", () => {
+test("parseIssue skips issues from authors outside the org unless trusted by login or picked by the user", () => {
   const outside = node({ authorAssociation: "NONE", author: { __typename: "User", login: "intake" } });
-  assert.match(parseIssue(outside, "new", SCOPE)?.skip ?? "", /intake is not a member/);
-  assert.equal(parseIssue(outside, "new", { ...SCOPE, trust: new Set(["intake"]) })?.skip, undefined);
+  assert.match(parseIssue(outside, SCOPE).skip ?? "", /intake is not a member/);
+  assert.equal(parseIssue(outside, { ...SCOPE, trust: new Set(["intake"]) }).skip, undefined);
   const bot = node({ author: { __typename: "Bot", login: "fixer" } });
-  assert.match(parseIssue(bot, "new", SCOPE)?.skip ?? "", /fixer/);
+  assert.match(parseIssue(bot, SCOPE).skip ?? "", /fixer/);
+  const picked = parseIssue(node({ ...outside, comments: { nodes: [{ authorAssociation: "NONE", author: { __typename: "User", login: "stranger" } }] } }), { ...SCOPE, picked: true });
+  assert.equal(picked.skip, undefined);
+  assert.deepEqual(picked.untrustedCommenters, ["stranger"]);
 });
 
 test("parseIssue skips issues that an open PR already closes", () => {
-  const c = parseIssue(node({ closedByPullRequestsReferences: { nodes: [{ url: "https://github.com/acme/app/pull/9", state: "OPEN" }, { url: "x", state: "MERGED" }] } }), "new", SCOPE);
+  const c = parseIssue(node({ closedByPullRequestsReferences: { nodes: [{ url: "https://github.com/acme/app/pull/9", state: "OPEN" }, { url: "x", state: "MERGED" }] } }), SCOPE);
   assert.match(c?.skip ?? "", /pull\/9/);
 });
 
-test("parseIssue drops issues from another repository or already closed", () => {
-  assert.equal(parseIssue(node({ repository: { nameWithOwner: "evil/other" } }), "new", SCOPE), undefined);
-  assert.equal(parseIssue(node({ state: "CLOSED" }), "new", SCOPE), undefined);
-  assert.ok(parseIssue(node({ repository: { nameWithOwner: "Acme/App" } }), "new", SCOPE));
+test("parseIssue skips issues from another repository, closed or held by someone else", () => {
+  assert.match(parseIssue(node({ repository: { nameWithOwner: "evil/other" } }), SCOPE).skip ?? "", /outside acme\/app/);
+  assert.match(parseIssue(node({ state: "CLOSED" }), SCOPE).skip ?? "", /not open/);
+  assert.match(parseIssue(node({ assignees: { nodes: [{ login: "bia" }] } }), SCOPE).skip ?? "", /assigned to bia/);
+  assert.equal(parseIssue(node({ repository: { nameWithOwner: "Acme/App" } }), SCOPE).skip, undefined);
+});
+
+test("parseIssue takes an issue already assigned to the viewer as new work", () => {
+  const c = parseIssue(node({ assignees: { nodes: [{ login: VIEWER }] } }), SCOPE);
+  assert.equal(c.kind, "new");
+  assert.equal(c.skip, undefined);
 });
 
 test("parseIssue compares trusted logins without case", () => {
   const outside = node({ authorAssociation: "NONE", author: { __typename: "User", login: "Intake" } });
-  assert.equal(parseIssue(outside, "new", { ...SCOPE, trust: new Set(["intake"]) })?.skip, undefined);
+  assert.equal(parseIssue(outside, { ...SCOPE, trust: new Set(["intake"]) }).skip, undefined);
 });
 
-test("parseIssue marks an orphan already retried as exhausted", () => {
-  const labels = { nodes: [{ name: LABELS.claimed.name }, { name: LABELS.retry.name }] };
-  const c = parseIssue(node({ labels, assignees: { nodes: [{ login: VIEWER }] } }), "orphan", SCOPE);
-  assert.equal(c?.kind, "exhausted");
-  assert.equal(c?.skip, undefined);
+test("parseIssue reads the run's labels: held once is an orphan, retried is exhausted", () => {
+  const mine = { assignees: { nodes: [{ login: VIEWER }] } };
+  assert.equal(parseIssue(node({ ...mine, labels: { nodes: [{ name: LABELS.claimed.name }] } }), SCOPE).kind, "orphan");
+  const c = parseIssue(node({ ...mine, labels: { nodes: [{ name: LABELS.claimed.name }, { name: LABELS.retry.name }] } }), SCOPE);
+  assert.equal(c.kind, "exhausted");
+  assert.equal(c.skip, undefined);
+  assert.match(parseIssue(node({ ...mine, labels: { nodes: [{ name: LABELS.blocked.name }] } }), SCOPE).skip ?? "", /blocked/);
 });
 
 test("parseIssue reads the legacy retry name", () => {
   const labels = { nodes: [{ name: LEGACY_LABELS.claimed }, { name: LEGACY_LABELS.retry }] };
-  const c = parseIssue(node({ labels, assignees: { nodes: [{ login: VIEWER }] } }), "orphan", SCOPE);
-  assert.equal(c?.kind, "exhausted");
+  const c = parseIssue(node({ labels, assignees: { nodes: [{ login: VIEWER }] } }), SCOPE);
+  assert.equal(c.kind, "exhausted");
 });
 
 test("validateCard accepts a complete card and rejects bad fields", () => {
@@ -189,34 +188,45 @@ test("plan leaves out unfit, too big, untriaged and exhausted issues with the re
   assert.match(reasons[7] ?? "", /infrastructure/);
 });
 
-test("claimBlocker refuses a changed, taken or already claimed issue", () => {
+test("reserveBlocker refuses a changed, taken or already claimed issue", () => {
   const c = candidate();
   const base = { state: "OPEN", updatedAt: c.updatedAt, assignees: [], labels: [], openPrs: [] };
-  assert.equal(claimBlocker(base, c, VIEWER), undefined);
-  assert.match(claimBlocker({ ...base, updatedAt: "2026-12-03T00:00:00Z" }, c, VIEWER) ?? "", /changed after triage/);
-  assert.match(claimBlocker({ ...base, assignees: ["bia"] }, c, VIEWER) ?? "", /assigned to bia/);
-  assert.match(claimBlocker({ ...base, labels: [LABELS.claimed.name] }, c, VIEWER) ?? "", /already claimed/);
-  assert.match(claimBlocker({ ...base, state: "CLOSED" }, c, VIEWER) ?? "", /no longer open/);
-  assert.match(claimBlocker({ ...base, openPrs: ["u"] }, c, VIEWER) ?? "", /open PR/);
+  assert.equal(reserveBlocker(base, c, VIEWER), undefined);
+  assert.equal(reserveBlocker({ ...base, assignees: [VIEWER] }, c, VIEWER), undefined);
+  assert.match(reserveBlocker({ ...base, updatedAt: "2026-12-03T00:00:00Z" }, c, VIEWER) ?? "", /changed after triage/);
+  assert.match(reserveBlocker({ ...base, assignees: ["bia"] }, c, VIEWER) ?? "", /assigned to bia/);
+  assert.match(reserveBlocker({ ...base, labels: [LABELS.claimed.name] }, c, VIEWER) ?? "", /already claimed/);
+  assert.match(reserveBlocker({ ...base, state: "CLOSED" }, c, VIEWER) ?? "", /not open/);
+  assert.match(reserveBlocker({ ...base, openPrs: ["u"] }, c, VIEWER) ?? "", /open PR/);
 });
 
-test("claimBlocker lets an orphan be retried once", () => {
+test("reserveBlocker lets an orphan be retried once", () => {
   const c = candidate({ kind: "orphan" });
   const base = { state: "OPEN", updatedAt: c.updatedAt, assignees: [VIEWER], labels: [LABELS.claimed.name], openPrs: [] };
-  assert.equal(claimBlocker(base, c, VIEWER), undefined);
-  assert.match(claimBlocker({ ...base, labels: [LABELS.claimed.name, LABELS.retry.name] }, c, VIEWER) ?? "", /already retried/);
-  assert.match(claimBlocker({ ...base, assignees: [VIEWER, "bia"] }, c, VIEWER) ?? "", /orphan assigned/);
-  assert.match(claimBlocker(base, candidate({ kind: "exhausted" }), VIEWER) ?? "", /blocked, not claimed/);
+  assert.equal(reserveBlocker(base, c, VIEWER), undefined);
+  assert.match(reserveBlocker({ ...base, labels: [LABELS.claimed.name, LABELS.retry.name] }, c, VIEWER) ?? "", /exhausted/);
+  assert.match(reserveBlocker({ ...base, assignees: [VIEWER, "bia"] }, c, VIEWER) ?? "", /assigned to bia/);
 });
 
-test("claimBlocker reads the legacy names as the current ones", () => {
-  const c = candidate();
-  const base = { state: "OPEN", updatedAt: c.updatedAt, assignees: [], labels: [], openPrs: [] };
-  assert.match(claimBlocker({ ...base, labels: [LEGACY_LABELS.claimed] }, c, VIEWER) ?? "", /already claimed/);
-  assert.match(claimBlocker({ ...base, labels: [LEGACY_LABELS.blocked] }, c, VIEWER) ?? "", /blocked/);
+test("blocker reads the legacy names as the current ones", () => {
+  const base = { state: "OPEN", updatedAt: "", assignees: [], labels: [], openPrs: [] };
+  assert.match(blocker({ ...base, labels: [LEGACY_LABELS.claimed] }, VIEWER) ?? "", /already claimed/);
+  assert.match(blocker({ ...base, labels: [LEGACY_LABELS.blocked] }, VIEWER) ?? "", /blocked/);
   const orphan = candidate({ kind: "orphan" });
-  const mine = { ...base, assignees: [VIEWER], labels: [LEGACY_LABELS.claimed, LEGACY_LABELS.retry] };
-  assert.match(claimBlocker(mine, orphan, VIEWER) ?? "", /already retried/);
+  const mine = { ...base, updatedAt: orphan.updatedAt, assignees: [VIEWER], labels: [LEGACY_LABELS.claimed, LEGACY_LABELS.retry] };
+  assert.match(reserveBlocker(mine, orphan, VIEWER) ?? "", /exhausted/);
+});
+
+test("unreadable keeps a list entry out of triage with the last line of the error", () => {
+  const c = unreadable({ owner: "acme", repo: "app", number: 1 }, new Error("Command failed: gh api\ngh: Could not resolve to an Issue"));
+  assert.equal(c.ref, "acme/app#1");
+  assert.equal(c.skip, "not readable: gh: Could not resolve to an Issue");
+});
+
+test("parseList reads references and URLs, skips comments and duplicates", () => {
+  const refs = parseList("# picked by the user\nacme/app#7\n\nhttps://github.com/acme/app/issues/9\nAcme/App#7\n");
+  assert.deepEqual(refs.map((r) => r.number), [7, 9]);
+  assert.throws(() => parseList("acme/app 7"), /Expected owner\/repo#number/);
 });
 
 test("preflight parsers read macOS output", () => {
@@ -239,10 +249,10 @@ test("preflightChecks fails on battery, low disk, load or a user at the machine"
 });
 
 test("parseArgs splits flags, switches and positionals", () => {
-  const args = parseArgs(["collect", "/tmp/run", "--repo", "acme/app", "--query", "label:x", "--allow-battery"]);
-  assert.equal(args.command, "collect");
+  const args = parseArgs(["inspect", "/tmp/run", "--repo", "acme/app", "--list", "/tmp/list.txt", "--picked"]);
+  assert.equal(args.command, "inspect");
   assert.deepEqual(args.positional, ["/tmp/run"]);
-  assert.equal(args.flags.get("--query"), "label:x");
-  assert.ok(args.switches.has("--allow-battery"));
+  assert.equal(args.flags.get("--list"), "/tmp/list.txt");
+  assert.ok(args.switches.has("--picked"));
   assert.throws(() => parseArgs(["plan", "/tmp", "--max"]), /--max expects a value/);
 });
