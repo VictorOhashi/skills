@@ -161,10 +161,22 @@ export function blockHead(body: string): string | undefined {
 export const RISKS = ["low", "medium", "high"] as const;
 export type Risk = (typeof RISKS)[number];
 export const RISK_LABELS: Record<Risk, { name: string; color: string; description: string }> = {
-  low: { name: "risk:low", color: "0e8a16", description: "issue-proof: risco de merge baixo" },
-  medium: { name: "risk:medium", color: "fbca04", description: "issue-proof: risco de merge medio" },
-  high: { name: "risk:high", color: "b60205", description: "issue-proof: risco de merge alto" },
+  low: { name: "autopilot:risco-baixo", color: "d93f0b", description: "Origem: skill issue-proof. Risco de merge baixo" },
+  medium: { name: "autopilot:risco-medio", color: "d93f0b", description: "Origem: skill issue-proof. Risco de merge médio" },
+  high: { name: "autopilot:risco-alto", color: "d93f0b", description: "Origem: skill issue-proof. Risco de merge alto" },
 };
+
+/** `risk:` is the legacy prefix, read until every repository renames its labels; delete it then. Never written. */
+export const RISK_PREFIXES: readonly string[] = ["autopilot:risco-", "risk:"];
+
+/** A risk label under its current or legacy name. */
+export const isRiskLabel = (name: string): boolean => RISK_PREFIXES.some((prefix) => name.startsWith(prefix));
+
+/** The label edits that leave the PR with only the current label of `risk`. */
+export function riskLabelChanges(labels: readonly string[], risk: Risk): { add: string | undefined; remove: string[] } {
+  const name = RISK_LABELS[risk].name;
+  return { add: labels.includes(name) ? undefined : name, remove: labels.filter((l) => isRiskLabel(l) && l !== name) };
+}
 
 // --- git, gh and processes ---
 
@@ -365,10 +377,9 @@ async function publish(arg: string, blockFile: string, head: string, risk: Risk,
   const label = RISK_LABELS[risk];
   const exists = await gh(["api", `repos/${ref.owner}/${ref.repo}/labels/${encodeURIComponent(label.name)}`]).then(() => true, () => false);
   if (!exists) await gh(["api", "-X", "POST", `repos/${ref.owner}/${ref.repo}/labels`, "-f", `name=${label.name}`, "-f", `color=${label.color}`, "-f", `description=${label.description}`]);
-  for (const old of pr.labels.filter((l) => l.startsWith("risk:") && l !== label.name)) {
-    await gh(["api", "-X", "DELETE", `${issue}/labels/${encodeURIComponent(old)}`]);
-  }
-  if (!pr.labels.includes(label.name)) await gh(["api", "-X", "POST", `${issue}/labels`, "-f", `labels[]=${label.name}`]);
+  const changes = riskLabelChanges(pr.labels, risk);
+  for (const old of changes.remove) await gh(["api", "-X", "DELETE", `${issue}/labels/${encodeURIComponent(old)}`]);
+  if (changes.add) await gh(["api", "-X", "POST", `${issue}/labels`, "-f", `labels[]=${changes.add}`]);
   process.stdout.write(`${ref.owner}/${ref.repo}#${ref.number}: ${bodyOut ? "body written, label set" : "block published"} (${label.name}, head ${head.slice(0, 12)})\n`);
   return 0;
 }
@@ -377,7 +388,7 @@ async function status(arg: string): Promise<number> {
   const pr = await readPr(parsePrRef(arg));
   const proven = blockHead(pr.body);
   const state = !proven ? "missing" : pr.head.startsWith(proven) ? "current" : "stale";
-  process.stdout.write(`${JSON.stringify({ state, head: pr.head, proven: proven ?? null, risk: pr.labels.find((l) => l.startsWith("risk:")) ?? null })}\n`);
+  process.stdout.write(`${JSON.stringify({ state, head: pr.head, proven: proven ?? null, risk: pr.labels.find(isRiskLabel) ?? null })}\n`);
   return 0;
 }
 

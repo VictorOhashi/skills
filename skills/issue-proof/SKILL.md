@@ -55,7 +55,7 @@ Aplique [references/risk.md](references/risk.md): o nivel e o do criterio mais a
    node <pasta da skill>/scripts/issue-proof.mts publish <owner/repo#numero> <pasta>/block.md --head <sha> --risk <low|medium|high>
    ```
 
-   O script poe o bloco no topo do corpo, troca um bloco anterior, preserva o resto e ajusta a label `risk:<nivel>`. Saida 2: o head do PR mudou; volte ao passo 1 no head novo.
+   O script poe o bloco no topo do corpo, troca um bloco anterior, preserva o resto e ajusta a label do nivel ([references/risk.md](references/risk.md)), trocando uma `risk:*` antiga. Saida 2: o head do PR mudou; volte ao passo 1 no head novo.
 3. Com prints ou video no bloco, troque o passo 2 por `--body-out <arquivo>` e publique esse corpo com os anexos de `pr-prints`.
 4. Confira o resultado com `node <pasta da skill>/scripts/issue-proof.mts status <owner/repo#numero>`: o estado deve ser `current`.
 

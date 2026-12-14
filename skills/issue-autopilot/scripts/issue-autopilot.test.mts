@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   LABELS,
+  LEGACY_LABELS,
   claimBlocker,
   parseArgs,
   parseFreeGb,
@@ -66,8 +67,17 @@ function card(overrides: Partial<Card> = {}): Card {
 
 test("searchQueries keeps the user's filter and adds the run scope", () => {
   const q = searchQueries("acme/app", "is:issue is:open label:melhoria no:assignee -label:auto-fix", VIEWER);
-  assert.equal(q.fresh, 'repo:acme/app is:issue is:open label:melhoria -label:auto-fix no:assignee -label:"autopilot" -label:"autopilot:retry" -label:"autopilot:blocked"');
-  assert.equal(q.orphans, 'repo:acme/app is:issue is:open label:melhoria -label:auto-fix assignee:me label:"autopilot" -label:"autopilot:blocked"');
+  assert.equal(q.fresh, 'repo:acme/app is:issue is:open label:melhoria -label:auto-fix no:assignee -label:"autopilot:assumida" -label:"autopilot" -label:"autopilot:retomando" -label:"autopilot:retry" -label:"autopilot:bloqueada" -label:"autopilot:blocked"');
+  assert.equal(q.orphans, 'repo:acme/app is:issue is:open label:melhoria -label:auto-fix assignee:me label:"autopilot:assumida","autopilot" -label:"autopilot:bloqueada" -label:"autopilot:blocked"');
+});
+
+test("the run writes only the autopilot:* names", () => {
+  assert.deepEqual(Object.values(LABELS).map((l) => [l.name, l.color]), [
+    ["autopilot:assumida", "d93f0b"],
+    ["autopilot:retomando", "d93f0b"],
+    ["autopilot:bloqueada", "d93f0b"],
+  ]);
+  for (const l of Object.values(LABELS)) assert.match(l.description, /^Origem: skill issue-autopilot\. /);
 });
 
 test("searchQueries cannot widen the run to another repo, owner or to PRs", () => {
@@ -125,6 +135,12 @@ test("parseIssue marks an orphan already retried as exhausted", () => {
   const c = parseIssue(node({ labels, assignees: { nodes: [{ login: VIEWER }] } }), "orphan", SCOPE);
   assert.equal(c?.kind, "exhausted");
   assert.equal(c?.skip, undefined);
+});
+
+test("parseIssue reads the legacy retry name", () => {
+  const labels = { nodes: [{ name: LEGACY_LABELS.claimed }, { name: LEGACY_LABELS.retry }] };
+  const c = parseIssue(node({ labels, assignees: { nodes: [{ login: VIEWER }] } }), "orphan", SCOPE);
+  assert.equal(c?.kind, "exhausted");
 });
 
 test("validateCard accepts a complete card and rejects bad fields", () => {
@@ -191,6 +207,16 @@ test("claimBlocker lets an orphan be retried once", () => {
   assert.match(claimBlocker({ ...base, labels: [LABELS.claimed.name, LABELS.retry.name] }, c, VIEWER) ?? "", /already retried/);
   assert.match(claimBlocker({ ...base, assignees: [VIEWER, "bia"] }, c, VIEWER) ?? "", /orphan assigned/);
   assert.match(claimBlocker(base, candidate({ kind: "exhausted" }), VIEWER) ?? "", /blocked, not claimed/);
+});
+
+test("claimBlocker reads the legacy names as the current ones", () => {
+  const c = candidate();
+  const base = { state: "OPEN", updatedAt: c.updatedAt, assignees: [], labels: [], openPrs: [] };
+  assert.match(claimBlocker({ ...base, labels: [LEGACY_LABELS.claimed] }, c, VIEWER) ?? "", /already claimed/);
+  assert.match(claimBlocker({ ...base, labels: [LEGACY_LABELS.blocked] }, c, VIEWER) ?? "", /blocked/);
+  const orphan = candidate({ kind: "orphan" });
+  const mine = { ...base, assignees: [VIEWER], labels: [LEGACY_LABELS.claimed, LEGACY_LABELS.retry] };
+  assert.match(claimBlocker(mine, orphan, VIEWER) ?? "", /already retried/);
 });
 
 test("preflight parsers read macOS output", () => {

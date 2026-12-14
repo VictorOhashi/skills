@@ -15,10 +15,18 @@ import path from "node:path";
 import { promisify } from "node:util";
 
 export const LABELS = {
-  claimed: { name: "autopilot", color: "5319e7", description: "Assumida pela rodada do issue-autopilot" },
-  retry: { name: "autopilot:retry", color: "fbca04", description: "Rodada do issue-autopilot retomando uma tentativa interrompida" },
-  blocked: { name: "autopilot:blocked", color: "d93f0b", description: "Rodada do issue-autopilot parou: falta decisao ou acesso" },
+  claimed: { name: "autopilot:assumida", color: "d93f0b", description: "Origem: skill issue-autopilot. Assumida pela rodada" },
+  retry: { name: "autopilot:retomando", color: "d93f0b", description: "Origem: skill issue-autopilot. Retomando uma tentativa interrompida" },
+  blocked: { name: "autopilot:bloqueada", color: "d93f0b", description: "Origem: skill issue-autopilot. Parou: falta decisão ou acesso" },
 } as const;
+export type LabelKey = keyof typeof LABELS;
+
+/** Legacy names, read until every repository renames its labels; delete this list then. Never written. */
+export const LEGACY_LABELS: Record<LabelKey, string> = { claimed: "autopilot", retry: "autopilot:retry", blocked: "autopilot:blocked" };
+
+/** Every name that marks `key` on an issue: the current one first, then the legacy one. */
+export const labelNames = (key: LabelKey): string[] => [LABELS[key].name, LEGACY_LABELS[key]];
+export const hasLabel = (labels: readonly string[], key: LabelKey): boolean => labelNames(key).some((name) => labels.includes(name));
 
 /** Only these authors can shape the task; anything else in the issue is ignored or skipped. */
 export const TRUSTED = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
@@ -88,10 +96,12 @@ export function searchQueries(repo: string, query: string, viewer: string): { fr
     .filter((t) => t && !/^-?(no:assignee|assignee:\S*|repo:\S*|org:\S*|user:\S*|owner:\S*|is:(open|closed|issue|pr|pull-request))$/i.test(t))
     .join(" ");
   const scope = `repo:${repo} is:issue is:open${own ? ` ${own}` : ""}`;
-  const labels = Object.values(LABELS).map((l) => `-label:"${l.name}"`).join(" ");
+  const quoted = (key: LabelKey): string[] => labelNames(key).map((name) => `"${name}"`);
+  // Repeated `-label:` terms are AND: none of the names. A comma list in one `label:` is OR: any of them.
+  const none = (Object.keys(LABELS) as LabelKey[]).flatMap(quoted).map((name) => `-label:${name}`).join(" ");
   return {
-    fresh: `${scope} no:assignee ${labels}`,
-    orphans: `${scope} assignee:${viewer} label:"${LABELS.claimed.name}" -label:"${LABELS.blocked.name}"`,
+    fresh: `${scope} no:assignee ${none}`,
+    orphans: `${scope} assignee:${viewer} label:${quoted("claimed").join(",")} ${quoted("blocked").map((name) => `-label:${name}`).join(" ")}`,
   };
 }
 
@@ -147,7 +157,7 @@ export function parseIssue(raw: unknown, kind: "new" | "orphan", scope: Scope): 
   if (!trusted) skip = `author ${author || "ghost"} is not a member, collaborator or --trust login (${association || "unknown"})`;
   else if (openPrs.length) skip = `open PR already closes it: ${openPrs.join(", ")}`;
   else if (kind === "new" && assignees.length) skip = `assigned to ${assignees.join(", ")}`;
-  else if (kind === "orphan" && labels.includes(LABELS.retry.name)) finalKind = "exhausted";
+  else if (kind === "orphan" && hasLabel(labels, "retry")) finalKind = "exhausted";
   else if (kind === "orphan" && (assignees.length !== 1 || assignees[0] !== viewer)) skip = `orphan shared with ${assignees.join(", ")}`;
   return {
     ref: `${repo}#${number}`,
@@ -278,16 +288,16 @@ export type Current = { state: string; updatedAt: string; assignees: string[]; l
 export function claimBlocker(current: Current, candidate: Candidate, viewer: string): string | undefined {
   if (current.state !== "OPEN") return "issue is no longer open";
   if (current.openPrs.length) return `open PR already closes it: ${current.openPrs.join(", ")}`;
-  if (current.labels.includes(LABELS.blocked.name)) return "issue is blocked";
+  if (hasLabel(current.labels, "blocked")) return "issue is blocked";
   if (candidate.kind === "new") {
     if (current.assignees.length) return `assigned to ${current.assignees.join(", ")}`;
-    if (current.labels.includes(LABELS.claimed.name)) return "already claimed by another run";
+    if (hasLabel(current.labels, "claimed")) return "already claimed by another run";
     if (current.updatedAt !== candidate.updatedAt) return "issue changed after triage";
     return undefined;
   }
   if (candidate.kind === "orphan") {
     if (current.assignees.length !== 1 || current.assignees[0] !== viewer) return `orphan assigned to ${current.assignees.join(", ") || "nobody"}`;
-    if (current.labels.includes(LABELS.retry.name)) return "orphan already retried";
+    if (hasLabel(current.labels, "retry")) return "orphan already retried";
     if (current.updatedAt !== candidate.updatedAt) return "issue changed after triage";
     return undefined;
   }
@@ -480,7 +490,7 @@ async function claim(dir: string, arg: string): Promise<number> {
   if (after.assignees.length !== 1 || after.assignees[0] !== viewer) {
     const others = after.assignees.filter((a) => a !== viewer).join(", ") || "nobody (assignment did not stick)";
     if (candidate.kind === "new") {
-      // Rolled back whenever the viewer is not the sole assignee: an unassigned issue keeping `autopilot` would hide from both searches.
+      // Rolled back whenever the viewer is not the sole assignee: an unassigned issue keeping the claimed label would hide from both searches.
       await gh(["api", "-X", "DELETE", `${endpoint}/assignees`, "-f", `assignees[]=${viewer}`]);
       await gh(["api", "-X", "DELETE", `${endpoint}/labels/${encodeURIComponent(label.name)}`]);
     }
@@ -500,8 +510,8 @@ async function block(dir: string, arg: string, reasonFile: string): Promise<numb
   const endpoint = `repos/${ref.owner}/${ref.repo}/issues/${ref.number}`;
   await ensureLabel(ref.owner, ref.repo, LABELS.blocked);
   await gh(["api", "-X", "POST", `${endpoint}/labels`, "-f", `labels[]=${LABELS.blocked.name}`]);
-  // Removing `autopilot:blocked` later is the user's signal to retry; a leftover retry label would exhaust it at once.
-  await gh(["api", "-X", "DELETE", `${endpoint}/labels/${encodeURIComponent(LABELS.retry.name)}`]).catch(() => "");
+  // Removing the blocked label later is the user's signal to retry; a leftover retry label would exhaust it at once.
+  for (const name of labelNames("retry")) await gh(["api", "-X", "DELETE", `${endpoint}/labels/${encodeURIComponent(name)}`]).catch(() => "");
   const input = path.join(dir, `block-${ref.number}.json`);
   await writeFile(input, JSON.stringify({ body: `${BLOCK_MARKER}\n${reason}\n` }));
   const url = (await gh(["api", "-X", "POST", `${endpoint}/comments`, "--input", input, "--jq", ".html_url"])).trim();

@@ -22,7 +22,7 @@ A rodada ativa pela instrucao de uma tarefa agendada criada a pedido do usuario.
 | Repositorio (`owner/repo`) e caminho do checkout local | sim | - |
 | Busca de issues: o texto da barra de filtro da view | sim | - |
 | Concessao de **Corrigir localmente** e **Publicar** de `send` para os PRs da rodada e para a prova de `issue-proof` neles | sim | - |
-| Autorizacao explicita para atribuir, rotular e comentar nas issues da busca e criar no repositorio as labels da rodada e as labels `risk:*` de `issue-proof` | sim | - |
+| Autorizacao explicita para atribuir, rotular e comentar nas issues da busca e criar no repositorio as labels da rodada e as labels `autopilot:risco-*` de `issue-proof` | sim | - |
 | Publicar em draft quando `review-loop` terminar em **Escalado** | nao | nao publica |
 | Logins de fora da org cujas issues contam (`--trust`) | nao | nenhum |
 | Maximo de issues | nao | 5 |
@@ -40,11 +40,13 @@ Os agentes que implementam e provam recebem a concessao pelo briefing, que e men
 
 | Label | Sentido |
 | --- | --- |
-| `autopilot` | Issue reivindicada pela rodada e atribuida ao usuario. |
-| `autopilot:retry` | Rodada retomando uma issue cuja rodada anterior parou sem PR. Uma retomada por issue. |
-| `autopilot:blocked` | Rodada parou; o comentario da rodada na issue diz o motivo ou a pergunta. A issue continua atribuida ao usuario. |
+| `autopilot:assumida` | Issue reivindicada pela rodada e atribuida ao usuario. |
+| `autopilot:retomando` | Rodada retomando uma issue cuja rodada anterior parou sem PR. Uma retomada por issue. |
+| `autopilot:bloqueada` | Rodada parou; o comentario da rodada na issue diz o motivo ou a pergunta. A issue continua atribuida ao usuario. |
 
-O script cria as labels que faltarem no repositorio. Ao bloquear, ele tira `autopilot:retry`: quando o usuario remove `autopilot:blocked`, a proxima rodada retoma a issue como orfa.
+O script cria as labels que faltarem no repositorio. Ao bloquear, ele tira `autopilot:retomando`: quando o usuario remove `autopilot:bloqueada`, a proxima rodada retoma a issue como orfa.
+
+**Nota:** o script tambem le os nomes antigos `autopilot`, `autopilot:retry` e `autopilot:blocked` como os novos, mas so escreve os novos.
 
 ## 1. Preparar
 
@@ -66,7 +68,7 @@ Fixe o prazo da rodada ao comecar. Hora local que ja passou quando a rodada come
 node <pasta da skill>/scripts/issue-autopilot.mts collect <rodada> --repo <owner/repo> --query "<busca>" [--trust <login,...>]
 ```
 
-O script acrescenta `no:assignee` e exclui as labels da rodada. Ele tambem traz as orfas: issues com `autopilot`, atribuidas ao usuario, sem PR aberto e sem `autopilot:blocked`. Issue de autor fora da org (nem membro nem colaborador) ou bot fica marcada para pular, salvo login em `--trust`.
+O script acrescenta `no:assignee` e exclui as labels da rodada. Ele tambem traz as orfas: issues com `autopilot:assumida`, atribuidas ao usuario, sem PR aberto e sem `autopilot:bloqueada`. Issue de autor fora da org (nem membro nem colaborador) ou bot fica marcada para pular, salvo login em `--trust`.
 
 Leia o `candidates.md`. A coluna Untrusted commenters lista os autores cujos comentarios a triagem e a implementacao ignoram.
 
