@@ -17,6 +17,7 @@ O checkout do catalogo e o submodulo `skills/` do checkout de perfis registrado 
 - **Uso das skills:** `node {{SCRIPTS_DIR}}/usage.mts skills [--since 30d] [--until <data>] [--json]`. Mede cada skill pelo turno em que carregou. Execucoes com o nome antigo de uma skill renomeada contam no nome atual. Com `--skill <nome>`, mostra por versao, e na linha `all` para todas, os sinais do turno e, a partir da carga da versao, `checks`, `unknown` (media das sessoes) e `gate rep`. Tambem lista as execucoes recentes, com os argumentos de `turn`.
 - **Turno da carga:** `node {{SCRIPTS_DIR}}/usage.mts turn <transcript> <registro>`. Mostra o prompt e o turno a partir da carga, com texto truncado.
 - **Sinais por repositorio:** `node {{SCRIPTS_DIR}}/usage.mts repos [--repo <nome>]`. `unknown` e a parte das verificacoes que esconde o codigo de saida. `gate rep` e a parte das sessoes com push que rodaram o gate local mais vezes do que fizeram push.
+- **Outras maquinas:** pela secao da harness, os relatorios dos passos 1 e 2 somam as outras maquinas com `--add <relatorio --json de outra maquina>`, e a confirmacao no transcript roda na maquina da execucao. Sem a secao ou fora do T3 Code, a retro cobre so esta maquina.
 - **Eval de acionamento:** `node scripts/trigger-eval.mts [--skill <nome>] [--baseline <run salvo>]`, na raiz do checkout do catalogo. Roda os casos de `evals/triggers.json` contra a arvore de trabalho. A execucao completa e salva. Caso que falha ou muda em relacao a linha de base roda mais duas vezes e passa por maioria. `--skill` inclui os prompts vizinhos que nao devem carregar a skill.
 - **Registro das retros:** `~/.agents/usage/retros.md`, fora do catalogo. Uma linha por candidato decidido, nesta tabela:
 
@@ -78,4 +79,4 @@ Ao encerrar, relate na conversa, por candidato:
 - o tamanho do texto antes e depois;
 - os links dos PRs.
 
-Relate tambem o acompanhamento das retros anteriores.
+Relate tambem o acompanhamento das retros anteriores e as maquinas lidas e as que ficaram de fora.
