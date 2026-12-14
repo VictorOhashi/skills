@@ -678,7 +678,10 @@ export type SkillStats = {
   /** Runs from deleted transcripts: counted, but left out of `toolErrorRate` and `correctionRate`. */
   staleRuns: number;
   lastUsed: string;
-};
+} & RunCounts;
+
+/** The counts behind the rates, so `--add` sums machines instead of averaging rates. */
+type RunCounts = { toolCalls: number; toolErrors: number; interrupts: number; reactedRuns: number; corrections: number };
 
 /** Check signals of a version cover the sessions where it loaded, so a rule about checks shows up per version. */
 export type VersionStats = Omit<SkillStats, "skill" | "inCatalog" | "versions"> & {
@@ -688,7 +691,12 @@ export type VersionStats = Omit<SkillStats, "skill" | "inCatalog" | "versions"> 
   /** Mean over sessions with checks other than pushes and CI waits, stale ones left out; undefined without any. */
   unknownRate: number | undefined;
   repeatedGate: number | undefined;
-};
+  /** Sessions in the `unknownRate` mean. */
+  unknownSessions: number;
+} & GateCounts;
+
+/** Sessions that pushed and ran the local gate, and those of them that ran it more times than they pushed. */
+type GateCounts = { gateSessions: number; repeatedGateSessions: number };
 
 export type RepoStats = {
   repo: string;
@@ -708,7 +716,13 @@ export type RepoStats = {
   unknownRate: number;
   repeatedGate: number | undefined;
   lastActive: string;
-};
+  /** Prompts in `correctionRate`, and the corrections among them. */
+  ratedPrompts: number;
+  corrections: number;
+  /** Checks in `unknownRate`, and the unknown ones among them. */
+  ratedChecks: number;
+  unknownChecks: number;
+} & GateCounts;
 
 export type AreaStats = { area: string; blockers: number; shoulds: number; sessions: number; last: string };
 export type FailureStats = { kind: FailureKind; command: string; count: number; sessions: number; last: string };
@@ -758,13 +772,14 @@ export function versionReport(runs: SkillRun[], skill: string, checks: CheckRun[
   return [...groupBy(runs.filter((run) => run.skill === skill), (run) => run.version)]
     .map(([version, group]) => {
       const own = checksAfterLoad(runs.filter((run) => run.skill === skill), version, checks);
-      const eligible = own.filter((entry) => entry.kind !== "push" && entry.kind !== "ci-wait" && !entry.stale);
-      const bySession = [...groupBy(eligible, (entry) => entry.sessionId).values()].map(unknownRate);
+      const bySession = [...groupBy(eligibleChecks(own), (entry) => entry.sessionId).values()].map(unknownRate);
       return {
         version, ...runMetrics(group), firstUsed: group[0]?.at ?? "", checks: own.length,
         // Mean of the session rates, so one long session does not decide the version.
         unknownRate: bySession.length === 0 ? undefined : sum(bySession) / bySession.length,
+        unknownSessions: bySession.length,
         repeatedGate: repeatedGateRate(own),
+        ...gateCounts(own),
       };
     })
     .sort((a, b) => a.firstUsed.localeCompare(b.firstUsed));
@@ -786,7 +801,11 @@ function checksAfterLoad(skillRuns: SkillRun[], version: string, checks: CheckRu
 
 /** Checks other than pushes and CI waits whose command hides the exit code. */
 function unknownRate(checks: CheckRun[]): number {
-  return rate(checks.filter((entry) => entry.kind !== "push" && entry.kind !== "ci-wait" && !entry.stale), (entry) => entry.outcome === "unknown");
+  return rate(eligibleChecks(checks), (entry) => entry.outcome === "unknown");
+}
+
+function eligibleChecks(checks: CheckRun[]): CheckRun[] {
+  return checks.filter((entry) => entry.kind !== "push" && entry.kind !== "ci-wait" && !entry.stale);
 }
 
 /**
@@ -794,16 +813,24 @@ function unknownRate(checks: CheckRun[]): number {
  * `verification` asks for one gate per publication. Undefined without such sessions.
  */
 export function repeatedGateRate(checks: CheckRun[]): number | undefined {
+  const counts = gateCounts(checks);
+  return counts.gateSessions === 0 ? undefined : counts.repeatedGateSessions / counts.gateSessions;
+}
+
+function gateCounts(checks: CheckRun[]): GateCounts {
   const sessions = [...groupBy(checks, (entry) => entry.sessionId).values()]
     .map((group) => ({ gates: group.filter((entry) => entry.kind === "preflight").length, pushes: group.filter((entry) => entry.kind === "push" || entry.pushes).length }))
     .filter((session) => session.gates > 0 && session.pushes > 0);
-  return sessions.length === 0 ? undefined : rate(sessions, (session) => session.gates > session.pushes);
+  return { gateSessions: sessions.length, repeatedGateSessions: sessions.filter((session) => session.gates > session.pushes).length };
 }
 
 function runMetrics(group: SkillRun[]) {
   const current = group.filter((run) => !run.stale);
   const toolCalls = sum(current.map((run) => run.toolCalls));
   const reacted = group.filter((run) => run.reaction !== "none" && !run.stale);
+  const toolErrors = sum(current.map((run) => run.toolErrors));
+  const interrupts = group.filter((run) => run.interrupted).length;
+  const corrections = reacted.filter((run) => run.reaction === "correction").length;
   return {
     runs: group.length,
     userRuns: group.filter((run) => run.trigger === "user").length,
@@ -811,11 +838,12 @@ function runMetrics(group: SkillRun[]) {
     repos: new Set(group.map((run) => run.repo)).size,
     medianSeconds: median(group.map((run) => (Date.parse(run.endedAt) - Date.parse(run.at)) / 1000)),
     medianOutputTokens: median(group.map((run) => run.outputTokens)),
-    toolErrorRate: toolCalls === 0 ? 0 : sum(current.map((run) => run.toolErrors)) / toolCalls,
-    interruptRate: group.filter((run) => run.interrupted).length / group.length,
-    correctionRate: reacted.length === 0 ? 0 : reacted.filter((run) => run.reaction === "correction").length / reacted.length,
+    toolErrorRate: toolCalls === 0 ? 0 : toolErrors / toolCalls,
+    interruptRate: interrupts / group.length,
+    correctionRate: reacted.length === 0 ? 0 : corrections / reacted.length,
     staleRuns: group.length - current.length,
     lastUsed: group.reduce((last, run) => (run.at > last ? run.at : last), ""),
+    toolCalls, toolErrors, interrupts, reactedRuns: reacted.length, corrections,
   };
 }
 
@@ -830,12 +858,14 @@ export function repoReport(usage: Usage): RepoStats[] {
       const checks = usage.checks.filter((entry) => entry.repo === repo);
       const all = [...prompts, ...findings, ...failures, ...checks];
       const realFailures = failures.filter((entry) => entry.kind !== "probe");
+      const rated = typed.filter((entry) => !entry.stale);
+      const ratedChecks = eligibleChecks(checks);
       return {
         repo,
         sessions: new Set(all.map((entry) => entry.sessionId)).size,
         staleSessions: new Set(all.filter((entry) => entry.stale).map((entry) => entry.sessionId)).size,
         prompts: typed.length,
-        correctionRate: rate(typed.filter((entry) => !entry.stale), (entry) => entry.kind === "correction"),
+        correctionRate: rate(rated, (entry) => entry.kind === "correction"),
         interrupts: prompts.length - typed.length,
         blockers: findings.filter((entry) => entry.severity === "blocker").length,
         shoulds: findings.filter((entry) => entry.severity === "should").length,
@@ -844,9 +874,103 @@ export function repoReport(usage: Usage): RepoStats[] {
         unknownRate: unknownRate(checks),
         repeatedGate: repeatedGateRate(checks),
         lastActive: all.reduce((last, entry) => (entry.at > last ? entry.at : last), ""),
+        ratedPrompts: rated.length,
+        corrections: rated.filter((entry) => entry.kind === "correction").length,
+        ratedChecks: ratedChecks.length,
+        unknownChecks: ratedChecks.filter((entry) => entry.outcome === "unknown").length,
+        ...gateCounts(checks),
       };
     })
     .sort((a, b) => b.sessions - a.sessions || a.repo.localeCompare(b.repo));
+}
+
+// Reports of other machines (`--add`)
+
+type RunMetrics = ReturnType<typeof runMetrics>;
+const ratio = (hits: number, total: number): number => (total === 0 ? 0 : hits / total);
+/** Medians do not add up: the merged value is the mean of the machine medians weighted by runs. */
+const weighted = (a: number, wa: number, b: number, wb: number): number => (wa + wb === 0 ? 0 : (a * wa + b * wb) / (wa + wb));
+const later = (a: string, b: string): string => (a > b ? a : b);
+
+function mergeRunMetrics(a: RunMetrics, b: RunMetrics): RunMetrics {
+  const toolCalls = a.toolCalls + b.toolCalls;
+  const toolErrors = a.toolErrors + b.toolErrors;
+  const interrupts = a.interrupts + b.interrupts;
+  const reactedRuns = a.reactedRuns + b.reactedRuns;
+  const corrections = a.corrections + b.corrections;
+  const runs = a.runs + b.runs;
+  return {
+    runs,
+    userRuns: a.userRuns + b.userRuns,
+    sessions: a.sessions + b.sessions,
+    // A repository can show up on both machines: the merged count is the higher one, a lower bound.
+    repos: Math.max(a.repos, b.repos),
+    medianSeconds: weighted(a.medianSeconds, a.runs, b.medianSeconds, b.runs),
+    medianOutputTokens: weighted(a.medianOutputTokens, a.runs, b.medianOutputTokens, b.runs),
+    toolErrorRate: ratio(toolErrors, toolCalls),
+    interruptRate: ratio(interrupts, runs),
+    correctionRate: ratio(corrections, reactedRuns),
+    staleRuns: a.staleRuns + b.staleRuns,
+    lastUsed: later(a.lastUsed, b.lastUsed),
+    toolCalls, toolErrors, interrupts, reactedRuns, corrections,
+  };
+}
+
+export function mergeSkillStats(a: SkillStats, b: SkillStats): SkillStats {
+  return { ...mergeRunMetrics(a, b), skill: a.skill, inCatalog: a.inCatalog || b.inCatalog, versions: Math.max(a.versions, b.versions) };
+}
+
+function mergeGate(a: GateCounts, b: GateCounts): GateCounts & { repeatedGate: number | undefined } {
+  const gateSessions = a.gateSessions + b.gateSessions;
+  const repeatedGateSessions = a.repeatedGateSessions + b.repeatedGateSessions;
+  return { gateSessions, repeatedGateSessions, repeatedGate: gateSessions === 0 ? undefined : repeatedGateSessions / gateSessions };
+}
+
+export function mergeVersionStats(a: VersionStats, b: VersionStats): VersionStats {
+  const unknownSessions = a.unknownSessions + b.unknownSessions;
+  return {
+    ...mergeRunMetrics(a, b),
+    version: a.version,
+    firstUsed: a.firstUsed < b.firstUsed ? a.firstUsed : b.firstUsed,
+    checks: a.checks + b.checks,
+    // Each machine reports a mean of session rates: the merged mean weighs it by its sessions.
+    unknownRate: unknownSessions === 0 ? undefined : weighted(a.unknownRate ?? 0, a.unknownSessions, b.unknownRate ?? 0, b.unknownSessions),
+    unknownSessions,
+    ...mergeGate(a, b),
+  };
+}
+
+export function mergeRepoStats(a: RepoStats, b: RepoStats): RepoStats {
+  const ratedPrompts = a.ratedPrompts + b.ratedPrompts;
+  const corrections = a.corrections + b.corrections;
+  const ratedChecks = a.ratedChecks + b.ratedChecks;
+  const unknownChecks = a.unknownChecks + b.unknownChecks;
+  return {
+    repo: a.repo,
+    sessions: a.sessions + b.sessions,
+    staleSessions: a.staleSessions + b.staleSessions,
+    prompts: a.prompts + b.prompts,
+    correctionRate: ratio(corrections, ratedPrompts),
+    interrupts: a.interrupts + b.interrupts,
+    blockers: a.blockers + b.blockers,
+    shoulds: a.shoulds + b.shoulds,
+    failures: a.failures + b.failures,
+    checkHours: a.checkHours + b.checkHours,
+    unknownRate: ratio(unknownChecks, ratedChecks),
+    lastActive: later(a.lastActive, b.lastActive),
+    ratedPrompts, corrections, ratedChecks, unknownChecks,
+    ...mergeGate(a, b),
+  };
+}
+
+/** Adds the stats of another machine by `key`; entries only one side has are kept as they are. */
+export function mergeStats<T>(local: T[], remote: T[], key: (stats: T) => string, merge: (a: T, b: T) => T): T[] {
+  const merged = new Map(local.map((stats) => [key(stats), stats]));
+  for (const stats of remote) {
+    const own = merged.get(key(stats));
+    merged.set(key(stats), own ? merge(own, stats) : stats);
+  }
+  return [...merged.values()];
 }
 
 /** Blocker and should findings grouped by directory, up to `depth` segments: where reviews keep finding problems. */
@@ -1020,7 +1144,37 @@ const USAGE = `Usage:
   usage.mts skills [--skill <name>] [--since 30d] [--until <date>] [--json]
   usage.mts repos [--repo <name>] [--since 30d] [--until <date>] [--json]
   usage.mts turn <transcript> <record id>
-Options: --transcripts <dir> (default ~/.claude/projects), --store <dir> (default ~/.agents/usage), --catalog <skills dir>`;
+Options: --transcripts <dir> (default ~/.claude/projects), --store <dir> (default ~/.agents/usage), --catalog <skills dir>,
+  --add <file> (repeatable): adds the --json output of the same report, with the same window, from another machine`;
+
+/** Reports of other machines can start a few hours apart from this one and still cover the same days. */
+const WINDOW_SLACK_MS = 6 * 3600_000;
+
+type AddedReport = { since?: unknown; until?: unknown; skill?: unknown; skills?: unknown; versions?: unknown; all?: unknown; repos?: unknown };
+
+async function readAdded(files: string[], from: Date, to: Date | undefined, kind: "skills" | "versions" | "repos", skill?: string): Promise<AddedReport[]> {
+  const counted = { skills: "reactedRuns", versions: "unknownSessions", repos: "ratedPrompts" }[kind];
+  const near = (value: unknown, date: Date): boolean => typeof value === "string" && Math.abs(Date.parse(value) - date.getTime()) <= WINDOW_SLACK_MS;
+  const reports: AddedReport[] = [];
+  for (const file of files) {
+    const text = await readFile(file, "utf8");
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch (error) {
+      throw new Error(`--add ${file}: invalid JSON (${error instanceof Error ? error.message : String(error)})`);
+    }
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error(`--add ${file}: not the --json output of the same report`);
+    const report = parsed as AddedReport;
+    const list = report[kind];
+    if (!Array.isArray(list) || (kind === "versions" && report.skill !== skill)) throw new Error(`--add ${file}: not the --json output of the same report`);
+    const items: unknown[] = kind === "versions" && report.all !== undefined ? [...list, report.all] : list;
+    if (!near(report.since, from) || (to === undefined ? report.until !== undefined : !near(report.until, to))) throw new Error(`--add ${file}: another window; use the same --since and --until`);
+    if (items.some((stats) => typeof stats !== "object" || stats === null || typeof (stats as Record<string, unknown>)[counted] !== "number")) throw new Error(`--add ${file}: made by an older usage.mts; update the profile on that machine`);
+    reports.push(report);
+  }
+  return reports;
+}
 
 export async function main(argv: string[], print: (line: string) => void = console.log): Promise<number> {
   const { values, positionals } = parseArgs({
@@ -1035,6 +1189,7 @@ export async function main(argv: string[], print: (line: string) => void = conso
       transcripts: { type: "string" },
       store: { type: "string" },
       catalog: { type: "string" },
+      add: { type: "string", multiple: true },
     },
   });
   const [command, ...rest] = positionals;
@@ -1054,7 +1209,13 @@ export async function main(argv: string[], print: (line: string) => void = conso
     return 0;
   };
 
-  const span = `since ${day(from.toISOString())}${to ? ` until ${day(to.toISOString())}` : ""}`;
+  const added = values.add ?? [];
+  const machines = added.length === 0 ? "" : `, ${added.length + 1} machines`;
+  const span = `since ${day(from.toISOString())}${to ? ` until ${day(to.toISOString())}` : ""}${machines}`;
+  const addedNote = added.length === 0 ? [] : [
+    "other machines (--add): turn s and turn out are the machine medians weighted by runs; repos and vers are the highest machine count",
+    "a skill whose text holds the home folder (scripts or artifacts path) has one version hash per machine home; the all line adds them up",
+  ];
   /** A classification rate over stale entries only has no data: print `-`, not 0%. */
   const fresh = (value: number, total: number, stale: number): string => (total > 0 && stale === total ? "-" : percent(value));
   /** Stale entries point at a deleted transcript: `turn` cannot read them. */
@@ -1062,8 +1223,13 @@ export async function main(argv: string[], print: (line: string) => void = conso
 
   if (command === "skills" && values.skill) {
     const skill = values.skill;
-    const versions = versionReport(usage.runs, skill, usage.checks);
-    const all = versionReport(usage.runs.map((run) => (run.skill === skill ? { ...run, version: "all" } : run)), skill, usage.checks);
+    let versions = versionReport(usage.runs, skill, usage.checks);
+    let all = versionReport(usage.runs.map((run) => (run.skill === skill ? { ...run, version: "all" } : run)), skill, usage.checks);
+    for (const report of await readAdded(added, from, to, "versions", skill)) {
+      versions = mergeStats(versions, report.versions as VersionStats[], (stats) => stats.version, mergeVersionStats);
+      all = mergeStats(all, report.all ? [report.all as VersionStats] : [], (stats) => stats.version, mergeVersionStats);
+    }
+    versions.sort((a, b) => a.firstUsed.localeCompare(b.firstUsed));
     const recent = usage.runs.filter((run) => run.skill === skill).slice(-20).reverse();
     return emit({ skill, since: from.toISOString(), until: to?.toISOString(), versions, all: all[0], recent }, () => [
       `${skill}: ${versions.length} versions ${span}`,
@@ -1075,17 +1241,21 @@ export async function main(argv: string[], print: (line: string) => void = conso
           String(stats.checks), optionalPercent(stats.unknownRate), optionalPercent(stats.repeatedGate),
         ])),
       "stale: runs from deleted transcripts, left out of tool err and correct; checks, unknown and gate rep: checks from the version's load until another version loads; unknown is the mean of the session rates",
-      "recent runs (repo, reaction, transcript, record of the load):",
+      ...addedNote,
+      `recent runs${machines ? " of this machine" : ""} (repo, reaction, transcript, record of the load):`,
       ...recent.map((run) => `  ${run.at.slice(0, 16)}  ${run.repo}  ${run.reaction}  ${run.file}  ${run.id}${mark(run)}`),
     ]);
   }
   if (command === "skills") {
     const catalog = await catalogNames(values.catalog ?? DEFAULT_CATALOG);
     const report = skillReport(usage.runs, catalog.names);
+    for (const other of await readAdded(added, from, to, "skills")) report.skills = mergeStats(report.skills, other.skills as SkillStats[], (stats) => stats.skill, mergeSkillStats);
+    report.skills.sort((a, b) => b.runs - a.runs || a.skill.localeCompare(b.skill));
+    report.unused = report.unused.filter((name) => !report.skills.some((stats) => stats.skill === name));
     const unused = report.unused.filter((name) => !catalog.commandOnly.includes(name));
     const unusedCommands = report.unused.filter((name) => catalog.commandOnly.includes(name));
     return emit({ since: from.toISOString(), until: to?.toISOString(), skills: report.skills, unused, unusedCommands }, () => [
-      `${span}: ${usage.runs.length} skill runs`,
+      `${span}: ${sum(report.skills.map((stats) => stats.runs))} skill runs`,
       ...table(["skill", "runs", "stale", "user", "sess", "repos", "vers", "turn s", "turn out", "tool err", "interr", "correct", "last"], report.skills.map((stats) => [
         stats.inCatalog ? stats.skill : `${stats.skill} *`, String(stats.runs), String(stats.staleRuns), String(stats.userRuns), String(stats.sessions), String(stats.repos),
         String(stats.versions), String(Math.round(stats.medianSeconds)), String(Math.round(stats.medianOutputTokens)),
@@ -1094,9 +1264,11 @@ export async function main(argv: string[], print: (line: string) => void = conso
       ...(report.skills.some((stats) => !stats.inCatalog) ? ["* not in the catalog: bundled, plugin or retired skill"] : []),
       ...(unused.length > 0 ? [`unused catalog skills: ${unused.join(", ")}`] : []),
       ...(unusedCommands.length > 0 ? [`unused, load only by command: ${unusedCommands.join(", ")}`] : []),
+      ...addedNote,
     ]);
   }
   if (values.repo) {
+    if (added.length > 0) throw new Error("--add does not take --repo: read the repository on each machine");
     const repo = values.repo;
     const only = <T extends Source>(entries: T[]): T[] => entries.filter((entry) => entry.repo === repo);
     const areas = areaReport(only(usage.findings));
@@ -1134,7 +1306,9 @@ export async function main(argv: string[], print: (line: string) => void = conso
       ...slowest.map((entry) => `  ${entry.at.slice(0, 16)}  ${entry.kind}  ${Math.round(entry.seconds)} s  ${entry.outcome}  ${entry.file}  ${entry.id}${mark(entry)}`),
     ]);
   }
-  const repos = repoReport(usage);
+  let repos = repoReport(usage);
+  for (const other of await readAdded(added, from, to, "repos")) repos = mergeStats(repos, other.repos as RepoStats[], (stats) => stats.repo, mergeRepoStats);
+  repos.sort((a, b) => b.sessions - a.sessions || a.repo.localeCompare(b.repo));
   return emit({ since: from.toISOString(), until: to?.toISOString(), repos }, () => [
     `${span}: ${repos.length} repositories`,
     ...table(["repo", "sess", "stale", "prompts", "correct", "interr", "blocker", "should", "cmd fail", "check h", "unknown", "gate rep", "last"], repos.map((stats) => [

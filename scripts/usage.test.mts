@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
-import { turnOf, areaReport, busiestSessions, canonicalRuns, checkOf, DEFAULT_CATALOG, printedExit, repeatedGateRate, RENAMED, checkReport, commandSignature, failureKind, failureReport, ingestUsage, isCorrection, main, parseTranscript, repoReport, skillReport, versionReport } from "./usage.mts";
+import { turnOf, areaReport, mergeVersionStats, busiestSessions, canonicalRuns, checkOf, DEFAULT_CATALOG, printedExit, repeatedGateRate, RENAMED, checkReport, commandSignature, failureKind, failureReport, ingestUsage, isCorrection, main, parseTranscript, repoReport, skillReport, versionReport } from "./usage.mts";
 
 const roots: string[] = [];
 after(async () => {
@@ -528,4 +528,64 @@ test("after a store version change, a fork still on disk replaces the stale entr
   const { runs, prompts } = await ingestUsage(store, transcripts);
   assert.deepEqual(runs.map((run) => [run.file, run.stale]), [[fork, undefined]]);
   assert.deepEqual(prompts.map((prompt) => [prompt.file, prompt.stale]), [[fork, undefined]]);
+});
+
+test("--add sums the counts of another machine's report instead of averaging its rates", async () => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), "skills-usage-add-"));
+  roots.push(tmp);
+  const at = (minutes: number): string => new Date(Date.now() - 3600_000 + minutes * 60_000).toISOString();
+  const machine = async (name: string, lines: object[]): Promise<string[]> => {
+    await mkdir(path.join(tmp, name, "projects", "p"), { recursive: true });
+    await writeFile(path.join(tmp, name, "projects", "p", "s.jsonl"), jsonl(lines));
+    return ["--transcripts", path.join(tmp, name, "projects"), "--store", path.join(tmp, name, "usage"), "--catalog", path.join(tmp, "none")];
+  };
+  const here = await machine("here", [skillLoad("send", "v1", at(0)), human("não, está errado", at(1))]);
+  const there = await machine("there", [
+    skillLoad("send", "v2", at(0)), human("ok, segue", at(1)),
+    skillLoad("send", "v2", at(2)), human("valeu", at(3)),
+    skillLoad("send", "v2", at(4)), human("pode seguir", at(5)),
+  ]);
+  const run = async (args: string[]): Promise<string> => {
+    const lines: string[] = [];
+    assert.equal(await main(args, (line) => lines.push(line)), 0);
+    return lines.join("\n");
+  };
+  const saved = async (name: string, args: string[]): Promise<string> => {
+    const file = path.join(tmp, `${name}.json`);
+    await writeFile(file, await run([...args, "--json"]));
+    return file;
+  };
+
+  const skills = JSON.parse(await run(["skills", ...here, "--json", "--add", await saved("skills", ["skills", ...there])]));
+  assert.deepEqual(skills.skills.map((stats: { skill: string; runs: number; correctionRate: number }) => [stats.skill, stats.runs, stats.correctionRate]), [["send", 4, 0.25]], "1 correction in 4 reacted runs, not the mean of 100% and 0%");
+
+  const send = JSON.parse(await run(["skills", "--skill", "send", ...here, "--json", "--add", await saved("send", ["skills", "--skill", "send", ...there])]));
+  assert.deepEqual(send.versions.map((stats: { runs: number }) => stats.runs), [1, 3]);
+  assert.equal(send.all.runs, 4);
+  assert.equal(send.recent.length, 1, "recent runs stay those of this machine, the only ones `turn` can read");
+
+  const repos = JSON.parse(await run(["repos", ...here, "--json", "--add", await saved("repos", ["repos", ...there])]));
+  assert.deepEqual(repos.repos.map((stats: { repo: string; prompts: number; correctionRate: number }) => [stats.repo, stats.prompts, stats.correctionRate]), [["app", 4, 0.25]]);
+  assert.match(await run(["repos", ...here, "--add", path.join(tmp, "repos.json")]), /^since \S+, 2 machines: 1 repositories$/m);
+
+  const old = path.join(tmp, "old.json");
+  await writeFile(old, JSON.stringify({ ...skills, skills: skills.skills.map(({ reactedRuns: _r, ...stats }: { reactedRuns: number }) => stats) }));
+  await assert.rejects(main(["skills", ...here, "--add", old]), /older usage.mts/);
+  await assert.rejects(main(["skills", ...here, "--since", "7d", "--add", path.join(tmp, "skills.json")]), /another window/);
+  await assert.rejects(main(["repos", ...here, "--add", path.join(tmp, "skills.json")]), /not the --json output/);
+  await assert.rejects(main(["repos", "--repo", "app", ...here, "--add", path.join(tmp, "repos.json")]), /does not take --repo/);
+  const fenced = path.join(tmp, "fenced.json");
+  await writeFile(fenced, "```json\n{}\n```");
+  await assert.rejects(main(["skills", ...here, "--add", fenced]), /fenced.json: invalid JSON/);
+});
+
+test("merged versions weigh each machine's unknown mean by its sessions and add gate sessions", () => {
+  const stats = (unknownRate: number | undefined, unknownSessions: number, gateSessions: number, repeatedGateSessions: number) => ({
+    version: "v1", firstUsed: "2026-11-01", lastUsed: "2026-11-02", runs: 1, userRuns: 0, sessions: 1, repos: 1, medianSeconds: 10, medianOutputTokens: 100,
+    toolErrorRate: 0, interruptRate: 0, correctionRate: 0, staleRuns: 0, toolCalls: 0, toolErrors: 0, interrupts: 0, reactedRuns: 0, corrections: 0,
+    checks: 1, unknownRate, unknownSessions, repeatedGate: gateSessions === 0 ? undefined : repeatedGateSessions / gateSessions, gateSessions, repeatedGateSessions,
+  });
+  const merged = mergeVersionStats(stats(1, 1, 1, 1), stats(0, 3, 3, 0));
+  assert.deepEqual([merged.unknownRate, merged.unknownSessions, merged.repeatedGate], [0.25, 4, 0.25]);
+  assert.deepEqual([mergeVersionStats(stats(undefined, 0, 0, 0), stats(0.5, 2, 0, 0)).unknownRate, mergeVersionStats(stats(undefined, 0, 0, 0), stats(undefined, 0, 0, 0)).repeatedGate], [0.5, undefined]);
 });
