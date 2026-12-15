@@ -12,6 +12,10 @@ test("open mode lists the issues nobody holds and the run's own orphans", () => 
   assert.ok(searchQueries("acme/app", "-author:app/dependabot", "me", "open").every((q) => q.includes("-author:app/dependabot")));
 });
 
+test("--no-orphans keeps only the issues nobody holds", () => {
+  assert.deepEqual(searchQueries("acme/app", "label:design:handoff", "me", "fresh"), [`repo:acme/app is:issue is:open label:design:handoff no:assignee ${NONE}`]);
+});
+
 test("mine mode lists the viewer's issues and the unassigned ones the viewer wrote", () => {
   const [assigned, authored] = searchQueries("acme/app", "-label:design-handoff author:bia", "me", "mine");
   assert.equal(assigned, `repo:acme/app is:issue is:open -label:design-handoff assignee:me ${NOT_BLOCKED}`);
