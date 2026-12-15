@@ -5,7 +5,7 @@
 //   node issue-autopilot.mts inspect <run-dir> --repo <owner/repo> --list <file> [--trust <login,...>] [--picked]
 //   node issue-autopilot.mts plan <run-dir> [--max 5] [--max-effort L]
 //   node issue-autopilot.mts reserve <run-dir> <owner/repo#number>
-//   node issue-autopilot.mts block <run-dir> <owner/repo#number> --reason-file <markdown>
+//   node issue-autopilot.mts block <run-dir> <owner/repo#number> --reason-file <markdown> [--ask]
 // Requires Node 22.18+ (type stripping) and an authenticated `gh`.
 import { execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
@@ -64,6 +64,8 @@ export type Card = {
   effort: Effort;
   fit: boolean;
   fitReason: string;
+  /** Unfit only: the question a person answers to unblock the issue, with the recommended answer. */
+  question: string | null;
   suspicious: string[];
 };
 export type Planned = { candidate: Candidate; card: Card | undefined; reason: string | undefined };
@@ -247,6 +249,8 @@ export function validateCard(raw: unknown, number: number): Card {
   if (!EFFORTS.includes(effort)) throw new Error(`effort must be one of ${EFFORTS.join(", ")}`);
   if (typeof card.fit !== "boolean") throw new Error("fit must be a boolean");
   if (!Array.isArray(card.suspicious)) throw new Error("suspicious must be an array");
+  // Optional model output: a blank question, or one on a fit issue, is dropped instead of failing the card.
+  const question = typeof card.question === "string" && card.question.trim() && !card.fit ? card.question.trim() : null;
   return {
     number,
     problem: text(card.problem, "problem"),
@@ -256,9 +260,12 @@ export function validateCard(raw: unknown, number: number): Card {
     effort,
     fit: card.fit,
     fitReason: text(card.fitReason, "fitReason"),
+    question,
     suspicious: card.suspicious.map((s, i) => text(s, `suspicious[${i}]`)),
   };
 }
+
+const UNFIT = "not fit for an unattended run: ";
 
 /** Queue: orphans to resume, then the smallest effort, the highest priority and the oldest issue. */
 export function plan(candidates: Candidate[], cards: Map<number, Card | Error>, max: number, maxEffort: Effort): { queue: Planned[]; left: Planned[] } {
@@ -270,7 +277,7 @@ export function plan(candidates: Candidate[], cards: Map<number, Card | Error>, 
     if (!reason && candidate.kind === "exhausted") reason = "exhausted: interrupted twice without a PR";
     else if (!reason && !card) reason = "no triage card";
     else if (!reason && card instanceof Error) reason = `invalid triage card: ${card.message}`;
-    else if (!reason && ok && !ok.fit) reason = `not fit for an unattended run: ${ok.fitReason}`;
+    else if (!reason && ok && !ok.fit) reason = `${UNFIT}${ok.fitReason}`;
     else if (!reason && ok && ok.area === "infra") reason = "infrastructure is out of an unattended run";
     else if (!reason && ok && EFFORTS.indexOf(ok.effort) > limit) reason = `effort ${ok.effort} above ${maxEffort}`;
     return { candidate, card: ok, reason };
@@ -287,6 +294,9 @@ export function plan(candidates: Candidate[], cards: Map<number, Card | Error>, 
   ];
   return { queue, left };
 }
+
+/** Left-out issues a person can unblock by answering the card's question: the run asks on the issue. */
+export const toAsk = (left: Planned[]): Planned[] => left.filter((p) => p.card?.question && p.reason?.startsWith(UNFIT));
 
 const cell = (v: string): string => v.replaceAll("|", "\\|").replace(/\s+/g, " ").trim();
 const link = (c: Candidate): string => `[${c.ref}](${c.url})`;
@@ -316,6 +326,12 @@ export function renderQueue(queue: Planned[], left: Planned[]): string {
     "| Issue | Kind | Reason |",
     "| --- | --- | --- |",
     ...left.map((p) => `| ${link(p.candidate)} | ${p.candidate.kind} | ${cell(p.reason ?? "")} |`),
+    "",
+    "## Ask on the issue",
+    "",
+    "| Issue | Question and recommended answer |",
+    "| --- | --- |",
+    ...toAsk(left).map((p) => `| ${link(p.candidate)} | ${cell(p.card?.question ?? "")} |`),
   ];
   return `${lines.join("\n")}\n`;
 }
@@ -516,18 +532,41 @@ async function reserve(dir: string, arg: string): Promise<number> {
 }
 
 export const BLOCK_MARKER = "<!-- autopilot:blocked -->";
+export const BLOCK_HEADING = "**Rodada issue-autopilot: issue parada**";
 
-async function block(dir: string, arg: string, reasonFile: string): Promise<number> {
+/** Comment that parks an issue: the reason or question, then how the user unblocks it from the issue alone. */
+export const blockBody = (reason: string): string => [
+  BLOCK_MARKER,
+  BLOCK_HEADING,
+  "",
+  reason,
+  "",
+  `Para destravar, responda nesta issue e remova a label \`${LABELS.blocked.name}\`. Remover a label sem responder aceita a recomendacao acima, quando houver.`,
+  "",
+].join("\n");
+
+/** `ask`: a question on an issue the run never reserved, so it re-checks the issue like `reserve` before writing. */
+async function block(dir: string, arg: string, reasonFile: string, ask: boolean): Promise<number> {
   const ref = parseRef(arg);
   const reason = (await readFile(reasonFile, "utf8")).trim();
   if (!reason) throw new Error("--reason-file is empty");
+  if (ask) {
+    const refText = `${ref.owner}/${ref.repo}#${ref.number}`;
+    const candidate = (await readCandidates(dir)).find((c) => c.ref.toLowerCase() === refText.toLowerCase());
+    if (!candidate) throw new Error(`${refText} is not in candidates.json; run inspect first`);
+    const skipped = reserveBlocker(current(await readIssue(ref)), candidate, await viewerLogin());
+    if (skipped) {
+      process.stdout.write(`${refText}: skipped: ${skipped}\n`);
+      return 2;
+    }
+  }
   const endpoint = `repos/${ref.owner}/${ref.repo}/issues/${ref.number}`;
   await ensureLabel(ref.owner, ref.repo, LABELS.blocked);
   await gh(["api", "-X", "POST", `${endpoint}/labels`, "-f", `labels[]=${LABELS.blocked.name}`]);
   // Removing the blocked label later is the user's signal to retry; a leftover retry label would exhaust it at once.
   for (const name of labelNames("retry")) await gh(["api", "-X", "DELETE", `${endpoint}/labels/${encodeURIComponent(name)}`]).catch(() => "");
   const input = path.join(dir, `block-${ref.number}.json`);
-  await writeFile(input, JSON.stringify({ body: `${BLOCK_MARKER}\n${reason}\n` }));
+  await writeFile(input, JSON.stringify({ body: blockBody(reason) }));
   const url = (await gh(["api", "-X", "POST", `${endpoint}/comments`, "--input", input, "--jq", ".html_url"])).trim();
   process.stdout.write(`${ref.owner}/${ref.repo}#${ref.number}: blocked ${url}\n`);
   return 0;
@@ -537,7 +576,7 @@ async function block(dir: string, arg: string, reasonFile: string): Promise<numb
 
 export type Args = { command: string; positional: string[]; flags: Map<string, string>; switches: Set<string> };
 
-export function parseArgs(argv: string[], switchNames: readonly string[] = ["--allow-battery", "--skip-load", "--picked"]): Args {
+export function parseArgs(argv: string[], switchNames: readonly string[] = ["--allow-battery", "--skip-load", "--picked", "--ask"]): Args {
   const [command = "", ...rest] = argv;
   const positional: string[] = [];
   const flags = new Map<string, string>();
@@ -558,7 +597,7 @@ const USAGE = `Usage: issue-autopilot.mts preflight [--min-disk-gb 20] [--max-lo
        issue-autopilot.mts inspect <run-dir> --repo <owner/repo> --list <file> [--trust <login,...>] [--picked]
        issue-autopilot.mts plan <run-dir> [--max 5] [--max-effort L]
        issue-autopilot.mts reserve <run-dir> <owner/repo#number>
-       issue-autopilot.mts block <run-dir> <owner/repo#number> --reason-file <markdown>
+       issue-autopilot.mts block <run-dir> <owner/repo#number> --reason-file <markdown> [--ask]
 `;
 
 export const positiveNumber = (v: string, flag: string): number => {
@@ -601,7 +640,7 @@ async function main(argv: string[]): Promise<number> {
   if (command === "block" && target) {
     const reasonFile = flags.get("--reason-file");
     if (!reasonFile) throw new Error("block expects --reason-file");
-    return block(dir, target, reasonFile);
+    return block(dir, target, reasonFile, switches.has("--ask"));
   }
   process.stderr.write(USAGE);
   return 1;

@@ -21,6 +21,8 @@ Como montar a lista de issues de uma rodada antes de iniciar `issue-autopilot`. 
 
 3. A lista fica em `<pasta>/list.txt`. Se a saida disser `truncated`, relate no fim da rodada que a busca passou do `--limit`.
 
+   Saida 2 (o filtro cita label que o repositorio nao tem, como depois de um rename): nao corrija nem adivinhe o filtro. Encerre sem iniciar a rodada, com "filtro com label inexistente" e os nomes da saida, para o usuario corrigir o prompt da agenda.
+
 O script acrescenta o repositorio e `no:assignee` ao filtro e exclui as labels da rodada. Ele tambem traz as orfas: issues atribuidas ao usuario, com `autopilot:assumida` e sem `autopilot:bloqueada`.
 
 ## Leftovers

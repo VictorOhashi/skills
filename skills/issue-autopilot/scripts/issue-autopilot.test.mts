@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  BLOCK_MARKER,
   LABELS,
   LEGACY_LABELS,
+  blockBody,
   blocker,
   parseArgs,
   parseFreeGb,
@@ -15,6 +17,7 @@ import {
   renderQueue,
   priorityRank,
   reserveBlocker,
+  toAsk,
   unreadable,
   validateCard,
   type Candidate,
@@ -60,6 +63,7 @@ function card(overrides: Partial<Card> = {}): Card {
     effort: "S",
     fit: true,
     fitReason: "Clear criterion",
+    question: null,
     suspicious: [],
     ...overrides,
   };
@@ -148,6 +152,29 @@ test("validateCard accepts a complete card and rejects bad fields", () => {
   assert.throws(() => validateCard({ ...card(), effort: "XL" }, 7), /effort/);
   assert.throws(() => validateCard(card(), 8), /number/);
   assert.throws(() => validateCard({ ...card(), fit: "yes" }, 7), /fit/);
+  assert.equal(validateCard({ ...card(), question: undefined }, 7).question, null);
+  assert.equal(validateCard(card({ question: "Front or API?" }), 7).question, null);
+  assert.equal(validateCard(card({ fit: false, question: "  " }), 7).question, null);
+});
+
+test("plan asks on the issue only for unfit issues whose card has a question", () => {
+  const items = [1, 2, 3].map((n) => candidate({ ref: `acme/app#${n}`, number: n }));
+  const cards = new Map<number, Card | Error>([
+    [1, card({ number: 1, fit: false, fitReason: "product decision", question: "Hide recent searches? Recommended: yes" })],
+    [2, card({ number: 2, fit: false, fitReason: "needs production access" })],
+    [3, card({ number: 3, effort: "L", fit: false, fitReason: "x", question: "q" })],
+  ]);
+  const { left } = plan(items, cards, 5, "M");
+  assert.deepEqual(toAsk(left).map((p) => p.candidate.number), [1, 3]);
+  assert.match(renderQueue([], left), /## Ask on the issue[\s\S]*Hide recent searches\? Recommended: yes/);
+  assert.deepEqual(toAsk(plan([candidate({ number: 9, skip: "assigned to bia" })], new Map([[9, card({ number: 9, fit: false, question: "q" })]]), 5, "M").left), []);
+});
+
+test("blockBody tells the user how to unblock the issue from the issue itself", () => {
+  const body = blockBody("Who maps the seat class? Recommended: the front end.");
+  assert.ok(body.startsWith(BLOCK_MARKER));
+  assert.match(body, /Recommended: the front end/);
+  assert.match(body, /remova a label `autopilot:bloqueada`.*sem responder aceita a recomendacao/);
 });
 
 test("plan runs orphans first, then the smallest effort, priority and age", () => {
