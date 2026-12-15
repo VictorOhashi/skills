@@ -1,7 +1,7 @@
 // Builds the issue list of an issue-autopilot run from a GitHub search: one reference per line,
 // ready for `issue-autopilot.mts inspect --list`.
 // Usage:
-//   node github-source.mts collect <out-dir> --repo <owner/repo> --query "<filter>" [--mine] [--limit 30]
+//   node github-source.mts collect <out-dir> --repo <owner/repo> --query "<filter>" [--mine | --no-orphans] [--limit 30]
 // Exit 2: the filter names a label the repository does not have.
 // Requires Node 22.18+ (type stripping) and an authenticated `gh`.
 import { realpathSync } from "node:fs";
@@ -9,13 +9,13 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { gh, LABELS, labelNames, parseArgs, positiveNumber, searchIssues, viewerLogin, type LabelKey } from "./issue-autopilot.mts";
 
-export type Mode = "open" | "mine";
+export type Mode = "open" | "mine" | "fresh";
 
 /**
  * The user's filter picks the issues; the source adds the repository scope. Terms that could widen
  * the list past the repository, or that the mode sets itself (`author:` in `mine`), are dropped; boolean syntax is refused.
- * `open`: issues nobody holds, plus the run's own orphans. `mine`: issues assigned to the viewer,
- * plus issues the viewer wrote that nobody holds.
+ * `open`: issues nobody holds, plus the run's own orphans. `fresh`: `open` without the orphans.
+ * `mine`: issues assigned to the viewer, plus issues the viewer wrote that nobody holds.
  */
 export function searchQueries(repo: string, query: string, viewer: string, mode: Mode): string[] {
   if (/(^|\s)(OR|AND|NOT)(\s|$)|[()]/.test(query)) throw new Error("--query must be a plain filter, without OR, AND, NOT or parentheses");
@@ -35,10 +35,9 @@ export function searchQueries(repo: string, query: string, viewer: string, mode:
       `${scope} author:${viewer} no:assignee ${without(ours)}`,
     ];
   }
-  return [
-    `${scope} assignee:${viewer} label:${quoted("claimed").join(",")} ${without(["blocked"])}`,
-    `${scope} no:assignee ${without(ours)}`,
-  ];
+  const fresh = `${scope} no:assignee ${without(ours)}`;
+  if (mode === "fresh") return [fresh];
+  return [`${scope} assignee:${viewer} label:${quoted("claimed").join(",")} ${without(["blocked"])}`, fresh];
 }
 
 /** Label names the filter requires or excludes, once each, in filter order: `label:a,"b c"` names `a` and `b c`. */
@@ -103,10 +102,10 @@ async function collect(dir: string, repo: string, query: string, mode: Mode, lim
   return 0;
 }
 
-const USAGE = 'Usage: github-source.mts collect <out-dir> --repo <owner/repo> --query "<filter>" [--mine] [--limit 30]\n';
+const USAGE = 'Usage: github-source.mts collect <out-dir> --repo <owner/repo> --query "<filter>" [--mine | --no-orphans] [--limit 30]\n';
 
 async function main(argv: string[]): Promise<number> {
-  const { command, positional, flags, switches } = parseArgs(argv, ["--mine"]);
+  const { command, positional, flags, switches } = parseArgs(argv, ["--mine", "--no-orphans"]);
   const [dir] = positional;
   if (command !== "collect" || !dir) {
     process.stderr.write(USAGE);
@@ -114,7 +113,8 @@ async function main(argv: string[]): Promise<number> {
   }
   const repo = flags.get("--repo") ?? "";
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error("--repo expects owner/repo");
-  const mode: Mode = switches.has("--mine") ? "mine" : "open";
+  if (switches.has("--mine") && switches.has("--no-orphans")) throw new Error("--mine and --no-orphans exclude each other");
+  const mode: Mode = switches.has("--mine") ? "mine" : switches.has("--no-orphans") ? "fresh" : "open";
   return collect(dir, repo, flags.get("--query") ?? "", mode, positiveNumber(flags.get("--limit") ?? "30", "--limit"));
 }
 
