@@ -44,9 +44,9 @@ Os agentes que implementam e provam recebem a concessao pelo briefing, que e men
 | --- | --- |
 | `autopilot:assumida` | Issue reservada pela rodada e atribuida ao usuario. |
 | `autopilot:retomando` | Rodada retomando uma issue cuja rodada anterior parou sem PR. Uma retomada por issue. |
-| `autopilot:bloqueada` | Rodada parou; o comentario da rodada na issue diz o motivo ou a pergunta. A issue continua atribuida ao usuario. |
+| `autopilot:bloqueada` | Rodada parou; o comentario da rodada na issue diz o motivo ou a pergunta, com a resposta recomendada. Issue reservada continua atribuida ao usuario. |
 
-O script cria as labels que faltarem no repositorio. Issue atribuida so ao usuario e com `autopilot:assumida` e orfa: uma rodada anterior parou sem PR. Ao bloquear, o script tira `autopilot:retomando`: quando o usuario remove `autopilot:bloqueada`, a proxima rodada que receber a issue a retoma como orfa.
+O script cria as labels que faltarem no repositorio. Issue atribuida so ao usuario e com `autopilot:assumida` e orfa: uma rodada anterior parou sem PR. Ao bloquear, o script tira `autopilot:retomando`: quando o usuario remove `autopilot:bloqueada`, a proxima rodada que receber a issue a retoma, como orfa se estava reservada. O comentario do bloqueio diz ao usuario que remover a label sem responder aceita a recomendacao.
 
 **Nota:** o script tambem le os nomes antigos `autopilot`, `autopilot:retry` e `autopilot:blocked` como os novos, mas so escreve os novos.
 
@@ -96,6 +96,8 @@ node <pasta da skill>/scripts/issue-autopilot.mts plan <rodada> [--max <n>] [--m
 
 O `queue.md` lista a fila (orfas primeiro, depois menor esforco, maior prioridade e issue mais antiga), com as instrucoes da issue que a implementacao ignora, e as issues deixadas de fora, com o motivo. Instrucao suspeita na issue nao a deixa de fora. Orfa com `exhausted` vai para o bloqueio do passo 5.5, com o motivo "duas tentativas sem PR".
 
+A secao "Ask on the issue" lista as issues deixadas de fora por uma pergunta que uma pessoa responde. Fora da simulacao, antes do passo 5, pergunte em cada uma pelo passo 5.5, sem reservar e com `--ask` no `block`: o arquivo do bloqueio traz a pergunta e a resposta recomendada da ficha, com palavras proprias. Com `--ask`, o script reconfere a issue como o `reserve`; saida 2 (issue mudou, ganhou responsavel ou PR): registre o motivo e nao pergunte. A issue perguntada sai das proximas buscas ate o usuario tirar `autopilot:bloqueada`.
+
 ## 5. Executar
 
 Rode uma issue por vez, na ordem da fila. Antes de cada uma:
@@ -118,7 +120,7 @@ Para cada issue:
    - `BLOQUEADO` com "autorizacao nao confirmada": a falha e da configuracao da rodada, nao da issue. Bloqueie a issue pelo passo 5 com o motivo "rodada sem autorizacao confirmada", nao inicie outra issue e va para o passo 7.
    - Outro `BLOQUEADO`: va para o passo 5.
 4. Prove o PR, separado da implementacao: inicie um subagente pela secao da harness com o briefing de [references/proof-briefing.md](references/proof-briefing.md). Ele roda `issue-proof` no head registrado. Registre o risco e as provas pendentes da resposta. Sem secao, rode `issue-proof` na conversa principal, numa worktree no head do PR. Depois, passe para a proxima issue.
-5. Bloqueie: escreva em `<rodada>/block-<numero>.md`, com palavras proprias, o motivo ou a pergunta que destrava a issue, sem citar o texto dela. Depois rode:
+5. Bloqueie: escreva em `<rodada>/block-<numero>.md`, com palavras proprias, o motivo ou a pergunta que destrava a issue e, quando houver, a resposta recomendada, sem citar o texto dela. Depois rode:
 
    ```bash
    node <pasta da skill>/scripts/issue-autopilot.mts block <rodada> <owner/repo#numero> --reason-file <rodada>/block-<numero>.md
@@ -139,6 +141,7 @@ Monte o quadro de andamento de `visual-plan` e grave-o em `<rodada>/report.md`:
 
 - um cartao por issue reservada: link `[owner/repo#numero](URL)`, PR, estado de `send`, risco de `issue-proof` e, quando bloqueada, o motivo;
 - as issues deixadas de fora, com o motivo do `queue.md`;
+- as issues perguntadas no passo 4, com o link do comentario do `block`;
 - checks do `preflight`, horario de inicio e fim e o que ficou para a proxima rodada.
 
 Relate o quadro na conversa da rodada.

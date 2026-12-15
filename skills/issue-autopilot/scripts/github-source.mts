@@ -2,11 +2,12 @@
 // ready for `issue-autopilot.mts inspect --list`.
 // Usage:
 //   node github-source.mts collect <out-dir> --repo <owner/repo> --query "<filter>" [--mine] [--limit 30]
+// Exit 2: the filter names a label the repository does not have.
 // Requires Node 22.18+ (type stripping) and an authenticated `gh`.
 import { realpathSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { LABELS, labelNames, parseArgs, positiveNumber, searchIssues, viewerLogin, type LabelKey } from "./issue-autopilot.mts";
+import { gh, LABELS, labelNames, parseArgs, positiveNumber, searchIssues, viewerLogin, type LabelKey } from "./issue-autopilot.mts";
 
 export type Mode = "open" | "mine";
 
@@ -40,6 +41,31 @@ export function searchQueries(repo: string, query: string, viewer: string, mode:
   ];
 }
 
+/** Label names the filter requires or excludes, once each, in filter order: `label:a,"b c"` names `a` and `b c`. */
+export function filterLabels(query: string): string[] {
+  const names = new Set<string>();
+  for (const start of query.matchAll(/(?:^|\s)-?label:/gi)) {
+    const rest = query.slice((start.index ?? 0) + start[0].length);
+    const value = /^(?:"[^"]*"|[^\s,"]+)(?:,(?:"[^"]*"|[^\s,"]+))*(?=\s|$)/.exec(rest)?.[0];
+    // An unchecked term, such as an unclosed quote, would bring back the silent empty list.
+    if (!value) throw new Error(`--query has a label term that is not a label list: label:${rest.split(/\s/)[0]}`);
+    for (const part of value.matchAll(/"([^"]*)"|([^,]+)/g)) {
+      const name = (part[1] ?? part[2] ?? "").trim();
+      if (name) names.add(name);
+    }
+  }
+  return [...names];
+}
+
+/**
+ * Filter labels the repository lacks. GitHub search treats an unknown label as matching nothing
+ * (or, negated, as excluding nothing), so a renamed label silently empties or widens the list.
+ */
+export function missingLabels(query: string, repoLabels: readonly string[]): string[] {
+  const known = new Set(repoLabels.map((name) => name.toLowerCase()));
+  return filterLabels(query).filter((name) => !known.has(name.toLowerCase()));
+}
+
 const FIELDS = "number state repository { nameWithOwner }";
 
 /** References of open issues in `repo`, in search order and without duplicates. */
@@ -55,6 +81,12 @@ export function refsOf(nodes: unknown[], repo: string): string[] {
 }
 
 async function collect(dir: string, repo: string, query: string, mode: Mode, limit: number): Promise<number> {
+  const repoLabels = (await gh(["api", "--paginate", `repos/${repo}/labels?per_page=100`, "--jq", ".[].name"])).split("\n").filter(Boolean);
+  const missing = missingLabels(query, repoLabels);
+  if (missing.length) {
+    process.stderr.write(`--query names labels ${repo} does not have: ${missing.join(", ")}\n`);
+    return 2;
+  }
   const viewer = await viewerLogin();
   const nodes: unknown[] = [];
   let truncated = false;
