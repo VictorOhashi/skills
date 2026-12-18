@@ -17,6 +17,7 @@ export const RENAMED: Readonly<Record<string, string>> = {
   "design-guide": "ui-principles",
   "full-send": "send-full",
   "github-issue-read": "github-read",
+  "issue-proof": "pr-proof",
   mockup: "ui-mockup",
   "principle-ui-design": "ui-principles",
   "skill-retro": "retro-skill",

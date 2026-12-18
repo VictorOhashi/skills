@@ -20,7 +20,7 @@ Pedidos apenas de analise ou acompanhamento concedem leitura. Descoberta automat
 Em tarefa agendada, confira a instrucao original da agenda criada a pedido do usuario. Se a origem, a tarefa ou as acoes autorizadas estiverem incertas, mantenha a leitura.
 
 - **Corrigir localmente:** editar, verificar e commitar apenas o trabalho da tarefa, na branch da tarefa, incluindo integrar a base por merge local quando o repositorio permitir esse fluxo. Falta de permissao para publicar nao impede uma correcao local autorizada.
-- **Publicar:** push normal da branch da tarefa, abrir ou atualizar o PR, anexar evidencias, responder e resolver threads tratadas e um rerun de CI por execucao em flake. Sem essa autorizacao, prepare o resultado e relate a acao pendente.
+- **Publicar:** push normal da branch da tarefa, abrir ou atualizar o PR, anexar evidencias, por no PR a label de risco de `pr-proof` (criando-a no repositorio quando faltar), responder e resolver threads tratadas e um rerun de CI por execucao em flake. Sem essa autorizacao, prepare o resultado e relate a acao pendente.
 
 **Atencao:** sem **Corrigir localmente**, nao edite arquivos nem faca commits. Sem **Publicar**, nao faca push, rerun, comentario, resolucao de thread nem edicao do PR. Continue observando e encerre ao encontrar uma acao necessaria nao autorizada.
 
@@ -39,14 +39,14 @@ Em pedido de acompanhamento, entre em Acompanhar quando a verificacao e a revisa
    - Com blocker ou should de seguranca aberto e PR ja publicado, coloque o PR em draft (draft de seguranca), apenas com **Publicar**, antes de qualquer encerramento.
    - Pedido do usuario por rascunho permite publicar em draft com revisao pendente, se nao houver blocker ou should de seguranca aberto. Esse draft sai so a pedido do usuario.
    - Com **Escalado**, sem pedido de rascunho aplicavel, pare a publicacao e encerre em **Bloqueado ou limite atingido**. Quando o usuario decidir, retome a partir deste passo.
-4. **Enviar.** Integre a base por merge somente se o repositorio exigir branch atualizada, houver conflito ou a base tiver mudado arquivos da tarefa. Se integrou, volte a Comprovar e Revisar sobre o delta. Faca os commits pela convencao do perfil e execute o gate exigido conforme `verification` antes do push. Publique no remote e na branch verificados. Abra ou atualize o PR com `pr-format`, reaproveitando o existente. Com **Publicar**, retire o draft de seguranca depois da aprovacao da revisao.
+4. **Enviar.** Integre a base por merge somente se o repositorio exigir branch atualizada, houver conflito ou a base tiver mudado arquivos da tarefa. Se integrou, volte a Comprovar e Revisar sobre o delta. Faca os commits pela convencao do perfil e execute o gate exigido conforme `verification` antes do push. Prove o head pelos passos 1 a 3 de `pr-proof`; se a prova mudar o codigo, volte a Comprovar e Revisar sobre o delta. Publique no remote e na branch verificados. Depois, abra ou atualize o PR com `pr-format`, reaproveitando o existente, pelo passo Publicar de `pr-proof`. Com **Publicar**, retire o draft de seguranca depois da aprovacao da revisao.
 5. **Acompanhar.** Siga [references/watch.md](references/watch.md) ate **Pronto para merge**, bloqueio ou limite. Os comandos de GitHub estao em [references/github.md](references/github.md).
 
 ## Saida
 
 Classifique o resultado em um destes estados:
 
-- **Pronto para merge:** PR aberto e fora de draft; head atual verificado; `review-loop` **Aprovado** sobre o comportamento do head atual; checks exigidos satisfeitos; bots de review esperados pelo repositorio concluiram a analise; achados relevantes de reviews e bots corrigidos ou contestados com evidencia; sem conflitos; aprovacoes exigidas satisfeitas, sem mudancas solicitadas; threads exigidas resolvidas; nenhum bloqueio reportado pela plataforma; condicoes extras do perfil satisfeitas. Se alguma regra nao puder ser confirmada, nao afirme prontidao.
+- **Pronto para merge:** PR aberto e fora de draft; head atual verificado; corpo do PR provado no head atual (`status` de `pr-proof` em `current`); `review-loop` **Aprovado** sobre o comportamento do head atual; checks exigidos satisfeitos; bots de review esperados pelo repositorio concluiram a analise; achados relevantes de reviews e bots corrigidos ou contestados com evidencia; sem conflitos; aprovacoes exigidas satisfeitas, sem mudancas solicitadas; threads exigidas resolvidas; nenhum bloqueio reportado pela plataforma; condicoes extras do perfil satisfeitas. Se alguma regra nao puder ser confirmada, nao afirme prontidao.
 
   **Nota:** a plataforma dizer que o PR e mergeavel nao comprova esses requisitos sozinha.
 - **Aguardando:** codigo tratado, mas falta CI, aprovacao, saida de draft, condicao extra do perfil ou outra condicao externa. Relate a condicao; se depender de acao humana, encerre.

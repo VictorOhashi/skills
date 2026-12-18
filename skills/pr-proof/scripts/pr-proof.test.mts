@@ -5,9 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import {
-  applyBlock,
+  applyStamp,
   areas,
-  blockHead,
   isLockfile,
   isTest,
   kept,
@@ -17,9 +16,10 @@ import {
   redGreen,
   riskLabelChanges,
   signals,
+  stampHead,
   verdict,
   type Run,
-} from "./issue-proof.mts";
+} from "./pr-proof.mts";
 
 const HEAD = "b".repeat(40);
 const run = (exit: number | null): Run => ({ exit, signal: null, ms: 1, timedOut: false, tail: "" });
@@ -82,30 +82,32 @@ test("verdict needs a passing green and a red that fails with an exit code", () 
   assert.equal(verdict(run(0), { ...run(1), timedOut: true }), "red-error");
 });
 
-test("applyBlock prepends the block and replaces an earlier one", () => {
-  const first = applyBlock("Closes #1\n\nBody", "> [!NOTE]\n> **Risco: Baixo**", "a".repeat(40));
-  assert.ok(first.startsWith(`<!-- issue-proof:start head=${"a".repeat(40)} -->\n> [!NOTE]`));
-  assert.ok(first.endsWith("<!-- issue-proof:end -->\n\nCloses #1\n\nBody"));
-  const second = applyBlock(first, "> [!WARNING]\n> **Risco: Médio**", HEAD);
-  assert.equal(second.match(/issue-proof:start/g)?.length, 1);
-  assert.equal(blockHead(second), HEAD);
+test("applyStamp puts the head on the first line and replaces an earlier stamp", () => {
+  const first = applyStamp("Closes #1\n\nBody", "a".repeat(40));
+  assert.equal(first, `<!-- pr-proof head=${"a".repeat(40)} -->\nCloses #1\n\nBody`);
+  const second = applyStamp(first, HEAD);
+  assert.equal(second.match(/pr-proof head=/g)?.length, 1);
+  assert.equal(stampHead(second), HEAD);
   assert.ok(second.endsWith("Closes #1\n\nBody"));
-  assert.equal(blockHead("no block"), undefined);
+  assert.equal(stampHead("no stamp"), undefined);
 });
 
-test("applyBlock leaves a marker quoted further down untouched", () => {
-  const quoted = `Example:\n\n<!-- issue-proof:start head=${"c".repeat(40)} -->\nx\n<!-- issue-proof:end -->\n`;
-  assert.equal(blockHead(quoted), undefined);
-  const body = applyBlock(quoted, "> [!NOTE]", HEAD);
-  assert.equal(blockHead(body), HEAD);
+test("applyStamp drops the legacy issue-proof block and keeps a marker quoted further down", () => {
+  const legacy = `<!-- issue-proof:start head=${"c".repeat(40)} -->\n> [!NOTE]\n<!-- issue-proof:end -->\n\nCloses #1`;
+  assert.equal(applyStamp(legacy, HEAD), `<!-- pr-proof head=${HEAD} -->\nCloses #1`);
+  const quoted = `Example:\n\n<!-- pr-proof head=${"c".repeat(40)} -->\n`;
+  assert.equal(stampHead(quoted), undefined);
+  const body = applyStamp(quoted, HEAD);
+  assert.equal(stampHead(body), HEAD);
   assert.ok(body.includes(`head=${"c".repeat(40)}`));
 });
 
-test("riskLabelChanges writes the autopilot:risco-* name and clears the old risk:* name", () => {
-  assert.deepEqual(riskLabelChanges([], "medium"), { add: "autopilot:risco-medio", remove: [] });
-  assert.deepEqual(riskLabelChanges(["bug", "risk:low"], "high"), { add: "autopilot:risco-alto", remove: ["risk:low"] });
-  assert.deepEqual(riskLabelChanges(["autopilot:risco-alto", "risk:high"], "low"), { add: "autopilot:risco-baixo", remove: ["autopilot:risco-alto", "risk:high"] });
-  assert.deepEqual(riskLabelChanges(["autopilot:risco-baixo"], "low"), { add: undefined, remove: [] });
+test("riskLabelChanges writes the risco:* name and clears the legacy names", () => {
+  assert.deepEqual(riskLabelChanges([], "medium"), { add: "risco:medio", remove: [] });
+  assert.deepEqual(riskLabelChanges(["bug", "risk:low"], "high"), { add: "risco:alto", remove: ["risk:low"] });
+  assert.deepEqual(riskLabelChanges(["autopilot:risco-alto", "risco:medio"], "low"), { add: "risco:baixo", remove: ["autopilot:risco-alto", "risco:medio"] });
+  assert.deepEqual(riskLabelChanges(["risco:baixo"], "low"), { add: undefined, remove: [] });
+  assert.deepEqual(riskLabelChanges(["risco:seguranca"], "low"), { add: "risco:baixo", remove: [] });
 });
 
 test("parsePrRef accepts PR URLs and owner/repo#number", () => {
@@ -127,7 +129,7 @@ const dirs: string[] = [];
 after(async () => { await Promise.all(dirs.map((d) => rm(d, { recursive: true, force: true }))); });
 
 async function repo(): Promise<string> {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "issue-proof-"));
+  const dir = await mkdtemp(path.join(os.tmpdir(), "pr-proof-"));
   dirs.push(dir);
   const git = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { stdio: "pipe" });
   git("init", "-q", "-b", "main");

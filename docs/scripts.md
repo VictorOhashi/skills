@@ -17,7 +17,7 @@ Regras de onde fica cada script e como escreve-lo: "Pastas da skill" em [writing
 | `what-next.mts` | `skills/what-next/scripts/` | Lista issues e PRs abertos do usuario com inatividade e sinais do GitHub, e carimba a ultima triagem no corpo. |
 | `issue-autopilot.mts` | `skills/issue-autopilot/scripts/` | Confere a maquina, le a lista e enfileira as issues da rodada do `issue-autopilot`, reserva e bloqueia issue. |
 | `github-source.mts` | `skills/issue-autopilot/scripts/` | Monta a lista de issues de uma rodada do `issue-autopilot` a partir de uma busca do GitHub. |
-| `issue-proof.mts` | `skills/issue-proof/scripts/` | Levanta sinais de risco do diff, roda a prova de falha na base (`red-green`) e publica o bloco de prova no PR. |
+| `pr-proof.mts` | `skills/pr-proof/scripts/` | Levanta sinais de risco do diff, roda a prova de falha na base (`red-green`), carimba o head no corpo do PR e poe a label de risco. |
 | `doc-refs.mts` | `skills/ban-docs/scripts/` | Lista links, ancoras, caminhos e scripts citados em Markdown que nao resolvem, e com `--cited-by` as linhas que citam um arquivo. |
 | `test-health.mts` | `skills/ban-tests/scripts/` | Roda um comando de testes N vezes e lista, pelo JUnit XML, os testes que alternam entre pass e fail, os que sempre falham e os mais lentos. |
 

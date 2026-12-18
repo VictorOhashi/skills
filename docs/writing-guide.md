@@ -51,6 +51,7 @@ Donos dos estados e das permissoes deste repositorio, pela secao Estados e permi
 | **Pronto para merge**, **Aguardando**, **Bloqueado ou limite atingido**, **Fechado ou mergeado** | `send` | Saida do PR. |
 | **Aprovado**, **Escalado** | `review-loop` | Saida da revisao. |
 | feito, em andamento, aguardando, bloqueado, pendente | `visual-plan` | Status do quadro; mapeia os estados acima. |
+| `current`, `stale`, `missing` | `pr-proof` | `status` do script: o carimbo do corpo e o head atual, outro head ou nenhum. |
 
 ## Citacao entre skills
 
