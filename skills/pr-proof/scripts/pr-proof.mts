@@ -1,11 +1,12 @@
 // Mechanical parts of a PR proof: risk signals of the diff, the red-green run (tests from the head
-// against production code from the base), and the proof block at the top of the PR body.
+// against production code from the base), the head stamp of the PR body and the risk label.
 // Usage:
-//   node issue-proof.mts signals <repo> <out-dir> [--base <ref>]
-//   node issue-proof.mts red-green <repo> <out-dir> [--base <ref>] --keep <path>... [--timeout 15m] -- <command> [args...]
-//   node issue-proof.mts publish <owner/repo#number> <block.md> --head <sha> --risk low|medium|high [--body-out <file>]
-//   node issue-proof.mts status <owner/repo#number>
-// Requires Node 22.18+ (type stripping), git and, for publish and status, an authenticated `gh`.
+//   node pr-proof.mts signals <repo> <out-dir> [--base <ref>]
+//   node pr-proof.mts red-green <repo> <out-dir> [--base <ref>] --keep <path>... [--timeout 15m] -- <command> [args...]
+//   node pr-proof.mts stamp <body.md> --head <sha>
+//   node pr-proof.mts label <owner/repo#number> --head <sha> --risk low|medium|high
+//   node pr-proof.mts status <owner/repo#number>
+// Requires Node 22.18+ (type stripping), git and, for label and status, an authenticated `gh`.
 import { execFile, spawn } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { lstat, mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -101,7 +102,7 @@ const list = (files: string[], max = 8): string => files.length
 
 export function renderSignals(s: Signals): string {
   return [
-    `# issue-proof signals ${s.base.slice(0, 12)}..${s.head.slice(0, 12)}`,
+    `# pr-proof signals ${s.base.slice(0, 12)}..${s.head.slice(0, 12)}`,
     "",
     `- Files: ${s.files} (+${s.added} -${s.removed}); production: ${s.productionFiles} files, ${s.productionLines} lines (tests and lockfiles excluded)`,
     `- Tests changed: ${list(s.tests)}`,
@@ -141,36 +142,37 @@ export function tail(output: string, lines = 60): string {
   return output.split("\n").slice(-lines).join("\n").trimEnd();
 }
 
-// --- PR block ---
+// --- PR body stamp ---
 
-/** Only a block at the very top is ours; a marker quoted further down is the author's text. */
-export const START = /^\s*<!-- issue-proof:start head=([0-9a-f]{7,40}) -->/;
-const BLOCK = /^\s*<!-- issue-proof:start head=[0-9a-f]{7,40} -->[\s\S]*?<!-- issue-proof:end -->\s*/;
+/** Only a stamp on the first line is ours; a marker quoted further down is the author's text. */
+export const STAMP = /^\s*<!-- pr-proof head=([0-9a-f]{7,40}) -->[^\S\n]*(?:\n|$)/;
+/** Block of the old `issue-proof` skill at the top of the body; drop this once no open PR carries one. */
+const LEGACY_BLOCK = /^\s*<!-- issue-proof:start head=[0-9a-f]{7,40} -->[\s\S]*?<!-- issue-proof:end -->\s*/;
 
-/** Puts the block at the top of the body, replacing the one already there; the rest is kept byte for byte. */
-export function applyBlock(body: string, block: string, head: string): string {
-  const rest = body.replace(BLOCK, "").replace(/^\s+/, "");
-  const wrapped = `<!-- issue-proof:start head=${head} -->\n${block.trim()}\n<!-- issue-proof:end -->`;
-  return rest ? `${wrapped}\n\n${rest}` : `${wrapped}\n`;
+/** Puts the stamp of `head` on the first line of the body, replacing an older stamp or legacy block; the rest is kept. */
+export function applyStamp(body: string, head: string): string {
+  const rest = body.replace(LEGACY_BLOCK, "").replace(STAMP, "").replace(/^\s+/, "");
+  return `<!-- pr-proof head=${head} -->\n${rest}`;
 }
 
-export function blockHead(body: string): string | undefined {
-  return START.exec(body)?.[1];
+export function stampHead(body: string): string | undefined {
+  return STAMP.exec(body)?.[1];
 }
 
 export const RISKS = ["low", "medium", "high"] as const;
 export type Risk = (typeof RISKS)[number];
 export const RISK_LABELS: Record<Risk, { name: string; color: string; description: string }> = {
-  low: { name: "autopilot:risco-baixo", color: "d93f0b", description: "Origem: skill issue-proof. Risco de merge baixo" },
-  medium: { name: "autopilot:risco-medio", color: "d93f0b", description: "Origem: skill issue-proof. Risco de merge médio" },
-  high: { name: "autopilot:risco-alto", color: "d93f0b", description: "Origem: skill issue-proof. Risco de merge alto" },
+  low: { name: "risco:baixo", color: "0e8a16", description: "Origem: skill pr-proof. Risco de merge baixo" },
+  medium: { name: "risco:medio", color: "fbca04", description: "Origem: skill pr-proof. Risco de merge médio" },
+  high: { name: "risco:alto", color: "d93f0b", description: "Origem: skill pr-proof. Risco de merge alto" },
 };
 
-/** `risk:` is the legacy prefix, read until every repository renames its labels; delete it then. Never written. */
-export const RISK_PREFIXES: readonly string[] = ["autopilot:risco-", "risk:"];
+/** Legacy prefixes, removed when a PR gets its label; delete them once no open PR carries one. */
+const LEGACY_RISK_PREFIXES: readonly string[] = ["autopilot:risco-", "risk:"];
 
-/** A risk label under its current or legacy name. */
-export const isRiskLabel = (name: string): boolean => RISK_PREFIXES.some((prefix) => name.startsWith(prefix));
+/** A risk label under its current name or a legacy one; other `risco:` labels of the repository are not ours. */
+export const isRiskLabel = (name: string): boolean =>
+  Object.values(RISK_LABELS).some((l) => l.name === name) || LEGACY_RISK_PREFIXES.some((prefix) => name.startsWith(prefix));
 
 /** The label edits that leave the PR with only the current label of `risk`. */
 export function riskLabelChanges(labels: readonly string[], risk: Risk): { add: string | undefined; remove: string[] } {
@@ -355,38 +357,43 @@ async function readPr(ref: PrRef): Promise<{ head: string; body: string; labels:
   return { head: str(obj(pr.head).sha), body: str(pr.body), labels };
 }
 
-async function publish(arg: string, blockFile: string, head: string, risk: Risk, bodyOut: string | undefined): Promise<number> {
+const HEAD_WAIT_MS = 180_000;
+const HEAD_POLL_MS = 15_000;
+
+async function stamp(bodyFile: string, head: string): Promise<number> {
+  const body = await readFile(bodyFile, "utf8");
+  if (!body.trim()) throw new Error("the body file is empty");
+  await writeFile(bodyFile, applyStamp(body, head));
+  process.stdout.write(`${bodyFile}: stamped head ${head.slice(0, 12)}\n`);
+  return 0;
+}
+
+async function label(arg: string, head: string, risk: Risk): Promise<number> {
   const ref = parsePrRef(arg);
-  const block = (await readFile(blockFile, "utf8")).trim();
-  if (!block) throw new Error("the block file is empty");
-  const pr = await readPr(ref);
+  let pr = await readPr(ref);
+  // GitHub shows a fresh push late: wait for it before calling the head changed.
+  for (let waited = 0; pr.head !== head && waited < HEAD_WAIT_MS; waited += HEAD_POLL_MS) {
+    await new Promise((resolve) => setTimeout(resolve, HEAD_POLL_MS));
+    pr = await readPr(ref);
+  }
   if (pr.head !== head) {
     process.stdout.write(`head changed: the PR is at ${pr.head}, the proof covers ${head}; prove the new head\n`);
     return 2;
   }
-  const body = applyBlock(pr.body, block, head);
+  const wanted = RISK_LABELS[risk];
+  const exists = await gh(["api", `repos/${ref.owner}/${ref.repo}/labels/${encodeURIComponent(wanted.name)}`]).then(() => true, () => false);
+  if (!exists) await gh(["api", "-X", "POST", `repos/${ref.owner}/${ref.repo}/labels`, "-f", `name=${wanted.name}`, "-f", `color=${wanted.color}`, "-f", `description=${wanted.description}`]);
   const issue = `repos/${ref.owner}/${ref.repo}/issues/${ref.number}`;
-  if (bodyOut) {
-    await writeFile(bodyOut, body);
-    process.stdout.write(`${bodyOut}\n`);
-  } else {
-    const input = path.join(path.dirname(path.resolve(blockFile)), `issue-proof-body-${ref.number}.json`);
-    await writeFile(input, JSON.stringify({ body }));
-    await gh(["api", "-X", "PATCH", `repos/${ref.owner}/${ref.repo}/pulls/${ref.number}`, "--input", input, "--jq", ".html_url"]);
-  }
-  const label = RISK_LABELS[risk];
-  const exists = await gh(["api", `repos/${ref.owner}/${ref.repo}/labels/${encodeURIComponent(label.name)}`]).then(() => true, () => false);
-  if (!exists) await gh(["api", "-X", "POST", `repos/${ref.owner}/${ref.repo}/labels`, "-f", `name=${label.name}`, "-f", `color=${label.color}`, "-f", `description=${label.description}`]);
   const changes = riskLabelChanges(pr.labels, risk);
   for (const old of changes.remove) await gh(["api", "-X", "DELETE", `${issue}/labels/${encodeURIComponent(old)}`]);
   if (changes.add) await gh(["api", "-X", "POST", `${issue}/labels`, "-f", `labels[]=${changes.add}`]);
-  process.stdout.write(`${ref.owner}/${ref.repo}#${ref.number}: ${bodyOut ? "body written, label set" : "block published"} (${label.name}, head ${head.slice(0, 12)})\n`);
+  process.stdout.write(`${ref.owner}/${ref.repo}#${ref.number}: ${wanted.name} (head ${head.slice(0, 12)})\n`);
   return 0;
 }
 
 async function status(arg: string): Promise<number> {
   const pr = await readPr(parsePrRef(arg));
-  const proven = blockHead(pr.body);
+  const proven = stampHead(pr.body);
   const state = !proven ? "missing" : pr.head.startsWith(proven) ? "current" : "stale";
   process.stdout.write(`${JSON.stringify({ state, head: pr.head, proven: proven ?? null, risk: pr.labels.find(isRiskLabel) ?? null })}\n`);
   return 0;
@@ -424,10 +431,11 @@ export function parseDuration(text: string): number {
   return Number(match[1]) * { s: 1_000, m: 60_000, h: 3_600_000 }[match[2] as "s" | "m" | "h"];
 }
 
-const USAGE = `Usage: issue-proof.mts signals <repo> <out-dir> [--base <ref>]
-       issue-proof.mts red-green <repo> <out-dir> [--base <ref>] --keep <path>... [--timeout 15m] -- <command> [args...]
-       issue-proof.mts publish <owner/repo#number> <block.md> --head <sha> --risk low|medium|high [--body-out <file>]
-       issue-proof.mts status <owner/repo#number>
+const USAGE = `Usage: pr-proof.mts signals <repo> <out-dir> [--base <ref>]
+       pr-proof.mts red-green <repo> <out-dir> [--base <ref>] --keep <path>... [--timeout 15m] -- <command> [args...]
+       pr-proof.mts stamp <body.md> --head <sha>
+       pr-proof.mts label <owner/repo#number> --head <sha> --risk low|medium|high
+       pr-proof.mts status <owner/repo#number>
 `;
 
 async function main(argv: string[]): Promise<number> {
@@ -439,12 +447,13 @@ async function main(argv: string[]): Promise<number> {
     if (!rest.length) throw new Error("red-green expects the test command after --");
     return redGreen(path.resolve(first), path.resolve(second), flags.get("--base"), keep, parseDuration(flags.get("--timeout") ?? "15m"), rest);
   }
-  if (command === "publish" && first && second) {
+  if ((command === "stamp" || command === "label") && first) {
     const head = flags.get("--head") ?? "";
-    const risk = flags.get("--risk") as Risk;
     if (!/^[0-9a-f]{40}$/.test(head)) throw new Error("--head expects the full 40-character SHA");
+    if (command === "stamp") return stamp(path.resolve(first), head);
+    const risk = flags.get("--risk") as Risk;
     if (!RISKS.includes(risk)) throw new Error(`--risk expects one of ${RISKS.join(", ")}`);
-    return publish(first, second, head, risk, flags.get("--body-out"));
+    return label(first, head, risk);
   }
   if (command === "status" && first) return status(first);
   process.stderr.write(USAGE);
