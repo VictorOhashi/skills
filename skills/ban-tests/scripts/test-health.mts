@@ -4,7 +4,7 @@
 // Usage: node test-health.mts <repo> [--runs 3] [--budget 10m] [--top 10] -- <command> [args...]
 // Requires Node 22.18+ (type stripping).
 import { spawn } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { realpathSync, rmSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -44,9 +44,16 @@ function attrs(source: string): Record<string, string> {
   return found;
 }
 
-/** Test cases of a JUnit XML report, as Vitest, Jest (jest-junit), pytest, gotestsum and JUnit write it. */
-export function parseJunit(xml: string): Case[] {
-  const body = xml.replace(/<!--[\s\S]*?-->/g, "").replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, "");
+/** An absolute file path inside the repository, made relative to it; anything else as written. */
+function relative(repo: string | undefined, file: string): string {
+  if (!repo || !path.isAbsolute(file)) return file;
+  const rel = path.relative(path.resolve(repo), file);
+  return rel && !rel.startsWith("..") ? rel : file;
+}
+
+/** Test cases of a JUnit XML report, as Vitest, Jest (jest-junit), pytest, gotestsum and JUnit write it; file paths inside `repo` become relative. */
+export function parseJunit(xml: string, repo?: string): Case[] {
+  const body = xml.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/g, "");
   const suites: Record<string, string>[] = [];
   const cases: Case[] = [];
   let open: Case | undefined;
@@ -60,11 +67,15 @@ export function parseJunit(xml: string): Case[] {
     if (tag === "testcase") {
       if (closing) { open = undefined; continue; }
       const a = attrs(rawAttrs!);
-      const suite = suites.at(-1) ?? {};
-      const scope = a.classname || suite.name || "";
+      const name = a.name ?? "";
+      const names = suites.map((x) => x.name ?? "").filter(Boolean);
+      const file = relative(repo, a.file || suites.findLast((x) => x.file)?.file || "");
+      // node --test writes the describe path as a dotted classname; jest-junit repeats the name as classname.
+      const classname = a.classname === names.join(".") ? "" : a.classname ?? "";
+      const scope = [...new Set([file, ...names, classname].filter((x) => x && x !== name))];
       const item: Case = {
-        id: scope && scope !== a.name ? `${scope} > ${a.name ?? ""}` : a.name ?? "",
-        file: a.file || suite.file || a.classname || suite.name || "",
+        id: [...scope, name].join(" > "),
+        file: file || a.classname || names.at(-1) || "",
         status: "passed",
         seconds: Number(a.time) || 0,
       };
@@ -172,20 +183,19 @@ function runOnce(argv: string[], cwd: string, junit: string, timeoutMs: number):
       resolve({ exit, ms: Date.now() - started, timedOut, tail: tail(output) });
     };
     child.on("error", (error) => { output += `\n${error.message}`; done(127); });
+    // A process left behind by the test command would hold the pipes open until the budget ends.
+    child.on("exit", () => killGroup(child.pid));
     child.on("close", (exit) => done(exit));
   });
 }
 
-/** An absolute file path inside the repository, made relative to it; anything else as written. */
-function relative(repo: string, file: string): string {
-  if (!path.isAbsolute(file)) return file;
-  const rel = path.relative(path.resolve(repo), file);
-  return rel && !rel.startsWith("..") ? rel : file;
-}
+/** Temporary folder of the reports, removed on SIGINT or SIGTERM too. */
+let reportDir: string | undefined;
 
 /** Runs the command up to `runs` times, starting no run after the budget ends and killing the one that passes it. */
 export async function measure(args: Args): Promise<Run[]> {
   const dir = await mkdtemp(path.join(os.tmpdir(), "test-health-"));
+  reportDir = dir;
   const deadline = Date.now() + args.budgetMs;
   const runs: Run[] = [];
   try {
@@ -193,12 +203,13 @@ export async function measure(args: Args): Promise<Run[]> {
       const junit = path.join(dir, `run-${i + 1}.xml`);
       const run = await runOnce(args.command, args.repo, junit, deadline - Date.now());
       const xml = await readFile(junit, "utf8").catch(() => undefined);
-      const cases = xml === undefined ? undefined : parseJunit(xml).map((c) => ({ ...c, file: relative(args.repo, c.file) }));
+      const cases = xml === undefined ? undefined : parseJunit(xml, args.repo);
       const error = xml === undefined ? "the command wrote no JUnit report" : cases!.length ? undefined : "the JUnit report has no test cases";
       runs.push({ ...run, cases: error ? undefined : cases, error });
     }
   } finally {
     await rm(dir, { recursive: true, force: true });
+    reportDir = undefined;
   }
   return runs;
 }
@@ -251,7 +262,11 @@ async function main(argv: string[]): Promise<number> {
 
 if (process.argv[1] && realpathSync(process.argv[1]) === import.meta.filename) {
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
-    process.on(signal, () => { killGroup(activeGroup); process.exit(130); });
+    process.on(signal, () => {
+      killGroup(activeGroup);
+      if (reportDir) rmSync(reportDir, { recursive: true, force: true });
+      process.exit(signal === "SIGINT" ? 130 : 143);
+    });
   }
   main(process.argv.slice(2)).then(
     (code) => { process.exitCode = code; },

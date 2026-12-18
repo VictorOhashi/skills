@@ -35,10 +35,46 @@ test("parseJunit reads pytest and gotestsum reports: self-closing cases, file at
 <testcase classname="example.com/pkg/clock" name="TestTick" time="2.0"/>
 </testsuite></testsuites>`;
   assert.deepEqual(parseJunit(xml).map((x) => [x.id, x.file, x.status]), [
-    ["tests.test_orders > test_total", "tests/test_orders.py", "passed"],
-    ["tests.test_orders > test_refund", "tests.test_orders", "failed"],
+    ["tests/test_orders.py > pytest > tests.test_orders > test_total", "tests/test_orders.py", "passed"],
+    ["pytest > tests.test_orders > test_refund", "tests.test_orders", "failed"],
     ["example.com/pkg/clock > TestTick", "example.com/pkg/clock", "passed"],
   ]);
+});
+
+test("parseJunit keeps node --test cases with the same name in different files and describes apart", () => {
+  const xml = `<testsuites>
+<testcase name="top" time="0.1" classname="test" file="/r/a.test.mjs"/>
+<testsuite name="outer"><testsuite name="inner">
+<testcase name="works" time="0.1" classname="outer.inner" file="/r/a.test.mjs"/>
+</testsuite></testsuite>
+<testcase name="top" time="0.1" classname="test" file="/r/b.test.mjs"/>
+<testsuite name="other"><testsuite name="inner">
+<testcase name="works" time="0.1" classname="other.inner" file="/r/a.test.mjs"/>
+</testsuite></testsuite>
+<!-- <testcase name="ghost"/> -->
+</testsuites>`;
+  assert.deepEqual(parseJunit(xml).map((x) => x.id), [
+    "/r/a.test.mjs > test > top",
+    "/r/a.test.mjs > outer > inner > works",
+    "/r/b.test.mjs > test > top",
+    "/r/a.test.mjs > other > inner > works",
+  ]);
+});
+
+test("parseJunit makes file paths inside the repository relative, in the id too", () => {
+  const xml = `<testsuites><testcase name="top" classname="test" file="/r/a.test.mjs"/><testcase name="x" classname="test" file="/other/b.test.mjs"/></testsuites>`;
+  assert.deepEqual(parseJunit(xml, "/r").map((x) => [x.id, x.file]), [["a.test.mjs > test > top", "a.test.mjs"], ["/other/b.test.mjs > test > x", "/other/b.test.mjs"]]);
+});
+
+test("parseJunit drops a jest-junit classname that repeats the name", () => {
+  const xml = `<testsuites><testsuite name="cart"><testcase classname="applies coupon" name="applies coupon" time="0.1"/></testsuite></testsuites>`;
+  assert.deepEqual(parseJunit(xml).map((x) => [x.id, x.file]), [["cart > applies coupon", "applies coupon"]]);
+});
+
+test("parseJunit keeps cases after a CDATA that holds an unclosed comment", () => {
+  const xml = `<testsuite name="s"><testcase classname="s" name="a"><failure><![CDATA[<!-- truncated]]></failure></testcase>
+<testcase classname="s" name="b"/><!-- end --></testsuite>`;
+  assert.deepEqual(parseJunit(xml).map((x) => [x.id, x.status]), [["s > a", "failed"], ["s > b", "passed"]]);
 });
 
 test("summarize separates tests that alternate from tests that always fail", () => {
@@ -112,4 +148,13 @@ test("measure kills the run that passes the budget and starts no other", async (
   assert.equal(runs.length, 1);
   assert.equal(runs[0]!.timedOut, true);
   assert.equal(runs[0]!.cases, undefined);
+});
+
+test("measure ends the run when the command exits, killing processes it left behind", async () => {
+  const dir = await fakeSuite();
+  const leak = `require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 10000)"], { stdio: "inherit" }).unref(); require("node:child_process").execFileSync(process.execPath, ["suite.mjs", process.env.TEST_HEALTH_JUNIT]);`;
+  const runs = await measure({ repo: dir, runs: 1, budgetMs: 8_000, top: 10, command: [process.execPath, "-e", leak] });
+  assert.equal(runs[0]!.timedOut, false);
+  assert.ok(runs[0]!.ms < 4_000, `run took ${runs[0]!.ms}ms`);
+  assert.equal(runs[0]!.cases?.length, 2);
 });

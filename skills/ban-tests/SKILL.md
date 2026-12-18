@@ -35,6 +35,7 @@ So fica o teste que nomeia uma regra do produto e uma regressao que ele detecta.
 
    O script roda o comando ate `--runs` vezes dentro de `--budget` e lista os testes que alternam entre pass e fail, os que falham em todos os runs e os mais lentos pela mediana. O comando tambem pode gravar o relatorio no caminho de `$TEST_HEALTH_JUNIT`.
    - Se o pedido citar teste lento ou instavel, use `--runs 10 --budget 30m`.
+   - Desligue retry e cache de resultado no comando, como `--retry=0` ou `-count=1`. Se nao der, relate o escopo como nao medido.
    - Se o framework so gera JUnit com dependencia que o repositorio nao tem, nao instale: relate o escopo como nao medido e siga sem a linha de base.
 2. Inicie o revisor pela secao da harness. Entregue o escopo, a linha de base, os arquivos nao medidos, o Teste que vale manter e os [Criterios do revisor](#criterios-do-revisor), sem reescreve-los.
 3. Confira o relatorio contra o codigo e a linha de base. Rejeite:
@@ -47,9 +48,9 @@ So fica o teste que nomeia uma regra do produto e uma regressao que ele detecta.
    Os demais achados ficam aceitos. Teste rejeitado por defeito legitimo do produto vira **Pendencia** de corrigir o produto.
 4. Se rejeitar um achado por arquivo ou teste errado, por cobertura nao demonstrada ou por causa nao citada, rode o revisor mais uma vez so sobre esse achado, nomeando a falha. Se a segunda rodada tambem falhar, relate o achado como aberto. Achado fora do escopo so exige descartar.
 5. **Remover e consolidar.** Aplique os achados aceitos e rode a suite afetada. Reverta a mudanca que introduzir falha nova na suite e relate o achado como aberto.
-6. **Acelerar e estabilizar.** Em commit separado, aplique os achados aceitos e rode de novo o comando do passo 1 com os mesmos parametros. Reverta o **acelerar** cuja mediana nao caiu e o **estabilizar** cujo teste ainda alterna. Relate o **estabilizar** de teste que nao alternou na linha de base como causa corrigida, nao reproduzida.
-7. **Pendencias.** Em commit separado, resolva cada pendencia aceita dentro do escopo. Relate a pendencia fora do escopo e proponha uma issue.
-8. Relate os achados aceitos, os rejeitados com o motivo, as rodadas extras, os testes removidos e consolidados, a mediana e a alternancia antes e depois de cada teste acelerado ou estabilizado, os arquivos nao medidos, as pendencias resolvidas e as abertas.
+6. **Acelerar e estabilizar.** Em commit separado, aplique os achados aceitos e rode de novo o comando do passo 1 com os mesmos parametros. Reverta o **acelerar** cuja mediana nao caiu e o **estabilizar** cujo teste ainda alterna. Relate o **estabilizar** de teste que nao alternou na linha de base como causa corrigida, nao reproduzida. Em arquivo nao medido, rode a suite afetada uma vez, reverta se falhar e relate o achado como aplicado sem medicao.
+7. **Pendencias.** Em commit separado, resolva cada pendencia aceita dentro do escopo. Na pendencia de teste que alterna, rode de novo o comando do passo 1 e relate a alternancia antes e depois. Relate a pendencia fora do escopo e proponha uma issue.
+8. Relate os achados aceitos, os rejeitados com o motivo, as rodadas extras, os testes removidos e consolidados, a mediana e a alternancia antes e depois de cada teste acelerado, estabilizado ou corrigido por pendencia de teste que alterna, os arquivos nao medidos, as pendencias resolvidas e as abertas.
 
 **Nota:** N runs sem alternancia nao provam que o teste e estavel. Relate "nao alternou em N runs".
 
@@ -67,11 +68,11 @@ Para cada teste questionado, de o arquivo, o nome do teste, a regra do produto e
   - Correcoes: relogio e timezone fixos, esperar pela condicao, estado isolado por teste, seed fixa, duble so na fronteira externa.
 - **Manter:** cite a regra e a regressao.
 - **Pendencia:** a mudanca e de codigo, com arquivo e menor correcao.
-  - Teste que falha por defeito legitimo do produto, incluindo falha em todos os runs ou corrida no codigo do produto: corrigir o produto; o teste fica.
+  - Teste que falha por defeito legitimo do produto, incluindo falha em todos os runs ou alternancia, quando a causa citada esta no codigo do produto: corrigir o produto; o teste fica.
   - Assercao que repete o calculo da implementacao: derivar o esperado de exemplo ou contrato.
   - Regressao de produto sem teste no escopo: escrever o menor teste que a detecte, de preferencia de integracao pela entrada real.
 
 - Compare testes sob a mesma falha antes de propor consolidacao.
-- Retry, timeout maior, `skip` e exclusao da suite escondem a causa: aponte o teste que ja usa um deles como **Estabilizar**.
+- Retry, `skip`, exclusao da suite e timeout maior sem causa citada escondem a causa: aponte o teste que ja usa um deles como **Estabilizar**.
 - Nao troque teste de integracao por duble que simula a propria regra para acelerar.
 - Nao proponha mudanca fora do escopo nem sem evidencia.
