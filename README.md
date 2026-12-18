@@ -13,7 +13,7 @@ As skills nao funcionam copiando a pasta como esta. Um build junta `SKILL.md` co
 | [`ban-comments`](skills/ban-comments/SKILL.md) | Remove comentarios que nao se justificam em arquivos de codigo. |
 | [`ban-docs`](skills/ban-docs/SKILL.md) | Remove e realoca documentacao em Markdown que nao muda o que o leitor faz. |
 | [`ban-legacy`](skills/ban-legacy/SKILL.md) | Aponta e retira codigo legado, migrando chamadores. |
-| [`ban-tests`](skills/ban-tests/SKILL.md) | Aponta e retira testes que nao protegem uma regra do produto. |
+| [`ban-tests`](skills/ban-tests/SKILL.md) | Aponta e retira testes que nao protegem uma regra do produto e acelera ou estabiliza testes lentos e instaveis. |
 | [`council`](skills/council/SKILL.md) | Painel paralelo de revisores independentes (multi-harness/multi-modelo) por criterios verificaveis de aceite. |
 | [`github-read`](skills/github-read/SKILL.md) | Le issue ou PR do GitHub inteiro para uma pasta local. |
 | [`implementation`](skills/implementation/SKILL.md) | Causa raiz, tipagem forte, migracao de legado e comentarios uteis. |

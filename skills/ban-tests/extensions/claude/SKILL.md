@@ -1,3 +1,3 @@
 ## Claude Code
 
-Inicie o subagente `test-reviewer` com o escopo, o diff e o conteudo pertinente dos arquivos novos.
+Inicie o subagente `test-reviewer` com o briefing do passo 2, o diff e o conteudo pertinente dos arquivos novos.

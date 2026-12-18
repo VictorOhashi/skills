@@ -45,6 +45,8 @@
     { "prompt": "o README e o AGENTS.md repetem o package.json e citam pastas que nao existem mais; limpa isso", "expect": "ban-docs", "avoid": ["ban-comments"] },
     { "prompt": "remove os testes que so repetem a implementacao nesse modulo", "expect": "ban-tests" },
     { "prompt": "esses testes so conferem mocks; apaga os que nao protegem nenhuma regra do produto", "expect": "ban-tests" },
+    { "prompt": "esse teste de checkout falha de vez em quando no CI; descobre a causa e estabiliza", "expect": "ban-tests", "avoid": ["verification", "send"] },
+    { "prompt": "a suite de testes desse modulo ficou lenta; acha os testes mais lentos e acelera", "expect": "ban-tests", "avoid": ["verification"] },
     { "prompt": "retira a API antiga que ja foi substituida e migra os chamadores restantes", "expect": "ban-legacy" },
     { "prompt": "a feature flag nova ja esta em 100%, remove o caminho antigo e a flag", "expect": "ban-legacy" },
     { "prompt": "investiga desvios de arquitetura e abstracoes que dificultam o uso nesse diff", "expect": "ban-bad-patterns" },
