@@ -37,7 +37,7 @@ Um video por fluxo, de ate 20 s, do primeiro passo ao resultado, sem pausas mort
 O anexo e o nativo do GitHub, via CLI:
 
 1. Ao editar um PR, parta do corpo remoto atual. No arquivo do corpo, monte a tabela `| Antes | Depois |` com uma linha por tela e largura, e referencie cada novo PNG ou GIF pelo caminho local, com a legenda como alt text: `| ![Checkout, desktop: antes](./checkout-desktop-antes.png) | ![Checkout, desktop: depois](./checkout-desktop-depois.png) |`.
-   Video fica fora da tabela, sozinho numa linha acima dela: `![Checkout, desktop: pagar com Pix](./checkout-pix-desktop.mp4)`. O GitHub mostra o video como player, sem legenda; a frase **Muda** ou a linha anterior diz o que ele mostra.
+   Video fica fora da tabela, sozinho numa linha acima dela: `![Checkout, desktop: pagar com Pix](./checkout-pix-desktop.mp4)`. O GitHub troca a referencia pelo link do anexo e mostra o player com o nome do arquivo no lugar da legenda; a frase **Muda** ou a linha anterior diz o que ele mostra.
 2. Passe os mesmos arquivos em `--attach` (repetivel, ate 50), rodando o comando no diretorio dos arquivos:
 
    ```bash
