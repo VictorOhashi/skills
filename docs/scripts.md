@@ -14,7 +14,7 @@ Regras de onde fica cada script e como escreve-lo: "Pastas da skill" em [writing
 | `council-config.mts` | `skills/council/scripts/` | Le e grava a configuracao por repositorio do `council` em `~/.agents/config/council/`. |
 | `council-panel.mts` | `skills/council/scripts/` | Resolve slots deterministicos (`plan`), verifica integridade do checkout (`snapshot`/`record-t3`) e executa revisores CLI em paralelo (`run`). |
 | `github-read.mts` | `skills/github-read/scripts/` | Grava issue ou PR do GitHub numa pasta local. |
-| `what-next.mts` | `skills/what-next/scripts/` | Lista issues e PRs abertos do usuario com inatividade e sinais do GitHub, e carimba a ultima triagem no corpo. |
+| `what-next.mts` | `skills/what-next/scripts/` | Lista issues e PRs abertos do usuario com inatividade, sinais do GitHub e espera (adiado ou rodada do `issue-autopilot`), e adia itens com um bloco no fim do corpo. |
 | `issue-autopilot.mts` | `skills/issue-autopilot/scripts/` | Confere a maquina, le a lista e enfileira as issues da rodada do `issue-autopilot`, reserva e bloqueia issue. |
 | `github-source.mts` | `skills/issue-autopilot/scripts/` | Monta a lista de issues de uma rodada do `issue-autopilot` a partir de uma busca do GitHub. |
 | `pr-proof.mts` | `skills/pr-proof/scripts/` | Levanta sinais de risco do diff, roda a prova de falha na base (`red-green`), carimba o head no corpo do PR e poe a label de risco. |
