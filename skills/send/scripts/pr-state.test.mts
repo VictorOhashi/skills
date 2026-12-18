@@ -151,6 +151,7 @@ test("assess classifies the merge state", () => {
   const noChecks = assess(pr({ checks: [] }), idle);
   assert.equal(noChecks.status, "ready");
   assert.ok(noChecks.unchecked.some((u) => /No checks were reported/.test(u)));
+  assert.ok(noChecks.unchecked.some((u) => /`pr-proof` status `current`/.test(u)));
   assert.equal(assess(pr({ mergeState: "BLOCKED" }), idle).status, "waiting");
 });
 

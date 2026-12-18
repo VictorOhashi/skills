@@ -215,7 +215,7 @@ export function parseThreadPage(payload: unknown): { threads: Thread[]; cursor: 
 
 /**
  * Path heuristics for review context. Skills cannot
- * import each other's scripts, so `review-loop`'s review-scope script and `issue-proof`'s script keep their
+ * import each other's scripts, so `review-loop`'s review-scope script and `pr-proof`'s script keep their
  * own copies; change the three together. Authentication and payment also match camelCase words (`useAuth.ts`, `PaymentService.ts`).
  */
 const RISK: [string, RegExp[]][] = [
@@ -296,6 +296,7 @@ export function assess(pr: Pr, opts: AssessOptions): Assessment {
   if (pr.mergeState === "BLOCKED" && !waiting.length && !actions.length) waiting.push("a merge block reported by GitHub (branch protection)");
   const unchecked = [
     "`review-loop` approval on this head, local verification and the profile's extra conditions.",
+    "`pr-proof` status `current` on this head.",
     "Feedback in review bodies and general comments: read them below.",
     "Bot reviewers the repository expects but that report no check.",
     noChecks && !opts.noChecksPending ? "No checks were reported on this head. This is not a success." : "",
