@@ -45,8 +45,7 @@ const STAMP_WINDOW_MS = 5 * 60 * 1000;
 const AUTOPILOT_HOLD_MS = 7 * 86_400_000;
 /** Labels of the issue-autopilot skill: a repository with the first one runs rounds; the second keeps an issue out of them. */
 const AUTOPILOT_LABEL = "autopilot:assumida";
-/** The current name and the old one, which issue-autopilot still reads as blocked. */
-const AUTOPILOT_BLOCKED = ["autopilot:bloqueada", "autopilot:blocked"];
+const AUTOPILOT_BLOCKED = "autopilot:bloqueada";
 const ISO = String.raw`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z`;
 const DATE = String.raw`\d{4}-\d{2}-\d{2}`;
 /** Only a well-formed block at the very end of the body is ours; a quoted marker elsewhere is user text. */
@@ -139,7 +138,7 @@ export function holdOf(input: {
     && Date.parse(input.activity) <= Date.parse(stamp.at) + STAMP_WINDOW_MS) {
     return { kind: "snoozed", until: stamp.until, reason: stamp.reason ?? "" };
   }
-  if (input.kind === "Issue" && input.autopilotRepo && !input.labels.some((l) => AUTOPILOT_BLOCKED.includes(l))
+  if (input.kind === "Issue" && input.autopilotRepo && !input.labels.includes(AUTOPILOT_BLOCKED)
     && !input.closingPr && input.idleMs < AUTOPILOT_HOLD_MS) {
     return { kind: "autopilot" };
   }

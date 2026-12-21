@@ -21,12 +21,7 @@ export const LABELS = {
 } as const;
 export type LabelKey = keyof typeof LABELS;
 
-/** Legacy names, read until every repository renames its labels; delete this list then. Never written. */
-export const LEGACY_LABELS: Record<LabelKey, string> = { claimed: "autopilot", retry: "autopilot:retry", blocked: "autopilot:blocked" };
-
-/** Every name that marks `key` on an issue: the current one first, then the legacy one. */
-export const labelNames = (key: LabelKey): string[] => [LABELS[key].name, LEGACY_LABELS[key]];
-export const hasLabel = (labels: readonly string[], key: LabelKey): boolean => labelNames(key).some((name) => labels.includes(name));
+export const hasLabel = (labels: readonly string[], key: LabelKey): boolean => labels.includes(LABELS[key].name);
 
 /** Only these authors can shape the task; anything else in the issue is ignored or skipped. */
 export const TRUSTED = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
@@ -564,7 +559,7 @@ async function block(dir: string, arg: string, reasonFile: string, ask: boolean)
   await ensureLabel(ref.owner, ref.repo, LABELS.blocked);
   await gh(["api", "-X", "POST", `${endpoint}/labels`, "-f", `labels[]=${LABELS.blocked.name}`]);
   // Removing the blocked label later is the user's signal to retry; a leftover retry label would exhaust it at once.
-  for (const name of labelNames("retry")) await gh(["api", "-X", "DELETE", `${endpoint}/labels/${encodeURIComponent(name)}`]).catch(() => "");
+  await gh(["api", "-X", "DELETE", `${endpoint}/labels/${encodeURIComponent(LABELS.retry.name)}`]).catch(() => "");
   const input = path.join(dir, `block-${ref.number}.json`);
   await writeFile(input, JSON.stringify({ body: blockBody(reason) }));
   const url = (await gh(["api", "-X", "POST", `${endpoint}/comments`, "--input", input, "--jq", ".html_url"])).trim();

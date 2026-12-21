@@ -48,8 +48,6 @@ O agente que implementa recebe a concessao pelo briefing, que e mensagem de outr
 
 O script cria as labels que faltarem no repositorio. Issue atribuida so ao usuario e com `autopilot:assumida` e orfa: uma rodada anterior parou sem PR. Ao bloquear, o script tira `autopilot:retomando`: quando o usuario remove `autopilot:bloqueada`, a proxima rodada que receber a issue a retoma, como orfa se estava reservada. O comentario do bloqueio diz ao usuario que remover a label sem responder aceita a recomendacao.
 
-**Nota:** o script tambem le os nomes antigos `autopilot`, `autopilot:retry` e `autopilot:blocked` como os novos, mas so escreve os novos.
-
 ## 1. Preparar
 
 Fixe o prazo da rodada ao comecar. Hora local que ja passou quando a rodada comeca, como num disparo manual fora do horario da agenda, vale como inicio + 6 h; registre isso no relatorio.

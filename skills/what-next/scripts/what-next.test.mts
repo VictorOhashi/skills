@@ -92,7 +92,6 @@ test("holdOf leaves to the autopilot only the issues its rounds can take", () =>
   assert.equal(holdOf({ ...base, autopilotRepo: false }), undefined);
   assert.equal(holdOf({ ...base, kind: "PullRequest" }), undefined);
   assert.equal(holdOf({ ...base, labels: ["autopilot:bloqueada"] }), undefined);
-  assert.equal(holdOf({ ...base, labels: ["autopilot:blocked"] }), undefined);
   assert.equal(holdOf({ ...base, closingPr: true }), undefined);
   assert.equal(holdOf({ ...base, idleMs: 8 * 86_400_000 }), undefined);
 });

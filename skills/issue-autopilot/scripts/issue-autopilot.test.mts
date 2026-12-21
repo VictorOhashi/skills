@@ -3,7 +3,6 @@ import { test } from "node:test";
 import {
   BLOCK_MARKER,
   LABELS,
-  LEGACY_LABELS,
   blockBody,
   blocker,
   parseArgs,
@@ -140,12 +139,6 @@ test("parseIssue reads the run's labels: held once is an orphan, retried is exha
   assert.match(parseIssue(node({ ...mine, labels: { nodes: [{ name: LABELS.blocked.name }] } }), SCOPE).skip ?? "", /blocked/);
 });
 
-test("parseIssue reads the legacy retry name", () => {
-  const labels = { nodes: [{ name: LEGACY_LABELS.claimed }, { name: LEGACY_LABELS.retry }] };
-  const c = parseIssue(node({ labels, assignees: { nodes: [{ login: VIEWER }] } }), SCOPE);
-  assert.equal(c.kind, "exhausted");
-});
-
 test("validateCard accepts a complete card and rejects bad fields", () => {
   assert.deepEqual(validateCard(card(), 7), card());
   assert.throws(() => validateCard(card({ acceptance: [] }), 7), /acceptance/);
@@ -234,15 +227,6 @@ test("reserveBlocker lets an orphan be retried once", () => {
   assert.equal(reserveBlocker(base, c, VIEWER), undefined);
   assert.match(reserveBlocker({ ...base, labels: [LABELS.claimed.name, LABELS.retry.name] }, c, VIEWER) ?? "", /exhausted/);
   assert.match(reserveBlocker({ ...base, assignees: [VIEWER, "bia"] }, c, VIEWER) ?? "", /assigned to bia/);
-});
-
-test("blocker reads the legacy names as the current ones", () => {
-  const base = { state: "OPEN", updatedAt: "", assignees: [], labels: [], openPrs: [] };
-  assert.match(blocker({ ...base, labels: [LEGACY_LABELS.claimed] }, VIEWER) ?? "", /already claimed/);
-  assert.match(blocker({ ...base, labels: [LEGACY_LABELS.blocked] }, VIEWER) ?? "", /blocked/);
-  const orphan = candidate({ kind: "orphan" });
-  const mine = { ...base, updatedAt: orphan.updatedAt, assignees: [VIEWER], labels: [LEGACY_LABELS.claimed, LEGACY_LABELS.retry] };
-  assert.match(reserveBlocker(mine, orphan, VIEWER) ?? "", /exhausted/);
 });
 
 test("unreadable keeps a list entry out of triage with the last line of the error", () => {

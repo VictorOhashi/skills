@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { filterLabels, missingLabels, refsOf, searchQueries } from "./github-source.mts";
 
-const NONE = '-label:"autopilot:assumida" -label:"autopilot" -label:"autopilot:retomando" -label:"autopilot:retry" -label:"autopilot:bloqueada" -label:"autopilot:blocked"';
-const NOT_BLOCKED = '-label:"autopilot:bloqueada" -label:"autopilot:blocked"';
+const NONE = '-label:"autopilot:assumida" -label:"autopilot:retomando" -label:"autopilot:bloqueada"';
+const NOT_BLOCKED = '-label:"autopilot:bloqueada"';
 
 test("open mode lists the issues nobody holds and the run's own orphans", () => {
-  const [orphans, fresh] = searchQueries("acme/app", "is:issue is:open label:melhoria no:assignee -label:auto-fix", "me", "open");
-  assert.equal(orphans, `repo:acme/app is:issue is:open label:melhoria -label:auto-fix assignee:me label:"autopilot:assumida","autopilot" ${NOT_BLOCKED}`);
-  assert.equal(fresh, `repo:acme/app is:issue is:open label:melhoria -label:auto-fix no:assignee ${NONE}`);
+  const [orphans, fresh] = searchQueries("acme/app", "is:issue is:open label:melhoria no:assignee -label:issue-fixer:pedido", "me", "open");
+  assert.equal(orphans, `repo:acme/app is:issue is:open label:melhoria -label:issue-fixer:pedido assignee:me label:"autopilot:assumida" ${NOT_BLOCKED}`);
+  assert.equal(fresh, `repo:acme/app is:issue is:open label:melhoria -label:issue-fixer:pedido no:assignee ${NONE}`);
   assert.ok(searchQueries("acme/app", "-author:app/dependabot", "me", "open").every((q) => q.includes("-author:app/dependabot")));
 });
 
@@ -17,9 +17,9 @@ test("--no-orphans keeps only the issues nobody holds", () => {
 });
 
 test("mine mode lists the viewer's issues and the unassigned ones the viewer wrote", () => {
-  const [assigned, authored] = searchQueries("acme/app", "-label:design-handoff author:bia", "me", "mine");
-  assert.equal(assigned, `repo:acme/app is:issue is:open -label:design-handoff assignee:me ${NOT_BLOCKED}`);
-  assert.equal(authored, `repo:acme/app is:issue is:open -label:design-handoff author:me no:assignee ${NONE}`);
+  const [assigned, authored] = searchQueries("acme/app", "-label:design:handoff author:bia", "me", "mine");
+  assert.equal(assigned, `repo:acme/app is:issue is:open -label:design:handoff assignee:me ${NOT_BLOCKED}`);
+  assert.equal(authored, `repo:acme/app is:issue is:open -label:design:handoff author:me no:assignee ${NONE}`);
 });
 
 test("searchQueries cannot widen the list to another repo, owner or to PRs", () => {
