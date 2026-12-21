@@ -46,7 +46,7 @@ O agente que implementa recebe a concessao pelo briefing, que e mensagem de outr
 | `autopilot:retomando` | Rodada retomando uma issue cuja rodada anterior parou sem PR. Uma retomada por issue. |
 | `autopilot:bloqueada` | Rodada parou; o comentario da rodada na issue diz o motivo ou a pergunta, com a resposta recomendada. Issue reservada continua atribuida ao usuario. |
 
-O script cria as labels que faltarem no repositorio. Issue atribuida so ao usuario e com `autopilot:assumida` e orfa: uma rodada anterior parou sem PR. Ao bloquear, o script tira `autopilot:retomando`: quando o usuario remove `autopilot:bloqueada`, a proxima rodada que receber a issue a retoma, como orfa se estava reservada. O comentario do bloqueio diz ao usuario que remover a label sem responder aceita a recomendacao.
+O script cria as labels que faltarem no repositorio. Issue atribuida so ao usuario e com `autopilot:assumida` e orfa: uma rodada anterior parou sem PR. Sem as labels da rodada, ela e trabalho novo, e o `reserve` so acrescenta `autopilot:assumida`. Ao bloquear, o script tira `autopilot:retomando`: quando o usuario remove `autopilot:bloqueada`, a proxima rodada que receber a issue a retoma, como orfa se estava reservada. O comentario do bloqueio diz ao usuario que remover a label sem responder aceita a recomendacao.
 
 ## 1. Preparar
 

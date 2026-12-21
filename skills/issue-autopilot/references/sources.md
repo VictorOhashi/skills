@@ -6,7 +6,7 @@ Como montar a lista de issues de uma rodada antes de iniciar `issue-autopilot`. 
 
 | Fonte | Quem usa | Lista |
 | --- | --- | --- |
-| Busca | Tarefa agendada ou usuario na conversa, com um filtro do GitHub | Issues sem responsavel do filtro, mais as orfas da rodada |
+| Busca | Tarefa agendada ou usuario na conversa, com um filtro do GitHub | Issues do filtro sem responsavel ou so do usuario, sem labels da rodada e sem thread ativa, mais as orfas da rodada |
 | Leftovers | Tarefa agendada que pega o que ficou parado | Issues do usuario no filtro, sem thread ativa em nenhuma maquina |
 | Manual | Usuario na conversa | As referencias que o usuario enviou, sem filtro; so esta fonte roda `inspect` com `--picked` |
 | Lista pre-filtrada | Tarefa agendada com script de lista | A lista que o script imprime, ja filtrada por Busca ou Leftovers |
@@ -24,7 +24,9 @@ Como montar a lista de issues de uma rodada antes de iniciar `issue-autopilot`. 
 
    Saida 2 (o filtro cita label que o repositorio nao tem, como depois de um rename): nao corrija nem adivinhe o filtro. Encerre sem iniciar a rodada, com "filtro com label inexistente" e os nomes da saida, para o usuario corrigir o prompt da agenda.
 
-O script acrescenta o repositorio e `no:assignee` ao filtro e exclui as labels da rodada. Ele tambem traz as orfas: issues atribuidas ao usuario, com `autopilot:assumida` e sem `autopilot:bloqueada`. Com `--no-orphans`, a lista fica sem as orfas.
+4. Tire da lista as issues atribuidas ao usuario citadas por uma thread ativa em qualquer maquina, pela secao da harness. Sem secao, a lista fica so com as issues sem responsavel e as orfas.
+
+O script acrescenta o repositorio ao filtro e traz as issues sem responsavel ou atribuidas so ao usuario, sem as labels da rodada; issue com outro responsavel fica de fora, mesmo junto com o usuario. Ele tambem traz as orfas: issues atribuidas ao usuario, com `autopilot:assumida` e sem `autopilot:bloqueada`. Com `--no-orphans`, a lista fica sem as orfas.
 
 ## Leftovers
 

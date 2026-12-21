@@ -14,8 +14,9 @@ export type Mode = "open" | "mine" | "fresh";
 /**
  * The user's filter picks the issues; the source adds the repository scope. Terms that could widen
  * the list past the repository, or that the mode sets itself (`author:` in `mine`), are dropped; boolean syntax is refused.
- * `open`: issues nobody holds, plus the run's own orphans. `fresh`: `open` without the orphans.
- * `mine`: issues assigned to the viewer, plus issues the viewer wrote that nobody holds.
+ * `open`: issues nobody holds or only the viewer holds without the run's labels, plus the run's own orphans.
+ * `fresh`: `open` without the orphans. `mine`: issues assigned to the viewer, plus issues the viewer wrote that nobody holds.
+ * GitHub cannot search "assigned only to the viewer": `refsOf` drops the issues someone else also holds.
  */
 export function searchQueries(repo: string, query: string, viewer: string, mode: Mode): string[] {
   if (/(^|\s)(OR|AND|NOT)(\s|$)|[()]/.test(query)) throw new Error("--query must be a plain filter, without OR, AND, NOT or parentheses");
@@ -35,9 +36,9 @@ export function searchQueries(repo: string, query: string, viewer: string, mode:
       `${scope} author:${viewer} no:assignee ${without(ours)}`,
     ];
   }
-  const fresh = `${scope} no:assignee ${without(ours)}`;
-  if (mode === "fresh") return [fresh];
-  return [`${scope} assignee:${viewer} label:${quoted("claimed")} ${without(["blocked"])}`, fresh];
+  const fresh = [`${scope} no:assignee ${without(ours)}`, `${scope} assignee:${viewer} ${without(ours)}`];
+  if (mode === "fresh") return fresh;
+  return [`${scope} assignee:${viewer} label:${quoted("claimed")} ${without(["blocked"])}`, ...fresh];
 }
 
 /** Label names the filter requires or excludes, once each, in filter order: `label:a,"b c"` names `a` and `b c`. */
@@ -65,15 +66,17 @@ export function missingLabels(query: string, repoLabels: readonly string[]): str
   return filterLabels(query).filter((name) => !known.has(name.toLowerCase()));
 }
 
-const FIELDS = "number state repository { nameWithOwner }";
+const FIELDS = "number state repository { nameWithOwner } assignees(first: 20) { nodes { login } }";
 
-/** References of open issues in `repo`, in search order and without duplicates. */
-export function refsOf(nodes: unknown[], repo: string): string[] {
+/** References of open issues in `repo` that no one but `viewer` holds, in search order and without duplicates. */
+export function refsOf(nodes: unknown[], repo: string, viewer: string): string[] {
   const refs = new Set<string>();
   for (const raw of nodes) {
     const node = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
     const name = (node.repository as { nameWithOwner?: unknown } | undefined)?.nameWithOwner;
     if (typeof name !== "string" || name.toLowerCase() !== repo.toLowerCase() || node.state !== "OPEN") continue;
+    const assignees = (node.assignees as { nodes?: { login?: unknown }[] } | undefined)?.nodes ?? [];
+    if (assignees.some((a) => a.login !== viewer)) continue;
     refs.add(`${name}#${Number(node.number)}`);
   }
   return [...refs];
@@ -94,7 +97,7 @@ async function collect(dir: string, repo: string, query: string, mode: Mode, lim
     truncated ||= result.truncated;
     nodes.push(...result.nodes);
   }
-  const refs = refsOf(nodes, repo);
+  const refs = refsOf(nodes, repo, viewer);
   await mkdir(dir, { recursive: true });
   const file = path.join(dir, "list.txt");
   await writeFile(file, refs.map((r) => `${r}\n`).join(""));
