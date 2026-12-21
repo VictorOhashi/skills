@@ -4,7 +4,6 @@ import {
   BLOCK_MARKER,
   LABELS,
   blockBody,
-  blocker,
   parseArgs,
   parseFreeGb,
   parseIdleMs,
