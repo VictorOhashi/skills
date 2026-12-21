@@ -102,10 +102,10 @@ test("applyStamp drops the legacy issue-proof block and keeps a marker quoted fu
   assert.ok(body.includes(`head=${"c".repeat(40)}`));
 });
 
-test("riskLabelChanges writes the risco:* name and clears the legacy names", () => {
+test("riskLabelChanges writes the risco:* name and clears the other risk levels", () => {
   assert.deepEqual(riskLabelChanges([], "medium"), { add: "risco:medio", remove: [] });
-  assert.deepEqual(riskLabelChanges(["bug", "risk:low"], "high"), { add: "risco:alto", remove: ["risk:low"] });
-  assert.deepEqual(riskLabelChanges(["autopilot:risco-alto", "risco:medio"], "low"), { add: "risco:baixo", remove: ["autopilot:risco-alto", "risco:medio"] });
+  assert.deepEqual(riskLabelChanges(["tipo:bug", "risco:alto"], "high"), { add: undefined, remove: [] });
+  assert.deepEqual(riskLabelChanges(["risco:alto", "risco:medio"], "low"), { add: "risco:baixo", remove: ["risco:alto", "risco:medio"] });
   assert.deepEqual(riskLabelChanges(["risco:baixo"], "low"), { add: undefined, remove: [] });
   assert.deepEqual(riskLabelChanges(["risco:seguranca"], "low"), { add: "risco:baixo", remove: [] });
 });

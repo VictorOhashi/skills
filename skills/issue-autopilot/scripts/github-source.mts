@@ -7,7 +7,7 @@
 import { realpathSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { gh, LABELS, labelNames, parseArgs, positiveNumber, searchIssues, viewerLogin, type LabelKey } from "./issue-autopilot.mts";
+import { gh, LABELS, parseArgs, positiveNumber, searchIssues, viewerLogin, type LabelKey } from "./issue-autopilot.mts";
 
 export type Mode = "open" | "mine" | "fresh";
 
@@ -25,9 +25,9 @@ export function searchQueries(repo: string, query: string, viewer: string, mode:
     .filter((t) => mode !== "mine" || !/^-?author:\S*$/i.test(t))
     .join(" ");
   const scope = `repo:${repo} is:issue is:open${own ? ` ${own}` : ""}`;
-  const quoted = (key: LabelKey): string[] => labelNames(key).map((name) => `"${name}"`);
-  // Repeated `-label:` terms are AND: none of the names. A comma list in one `label:` is OR: any of them.
-  const without = (keys: LabelKey[]): string => keys.flatMap(quoted).map((name) => `-label:${name}`).join(" ");
+  const quoted = (key: LabelKey): string => `"${LABELS[key].name}"`;
+  // Repeated `-label:` terms are AND: none of the names.
+  const without = (keys: LabelKey[]): string => keys.map((key) => `-label:${quoted(key)}`).join(" ");
   const ours = Object.keys(LABELS) as LabelKey[];
   if (mode === "mine") {
     return [
@@ -37,7 +37,7 @@ export function searchQueries(repo: string, query: string, viewer: string, mode:
   }
   const fresh = `${scope} no:assignee ${without(ours)}`;
   if (mode === "fresh") return [fresh];
-  return [`${scope} assignee:${viewer} label:${quoted("claimed").join(",")} ${without(["blocked"])}`, fresh];
+  return [`${scope} assignee:${viewer} label:${quoted("claimed")} ${without(["blocked"])}`, fresh];
 }
 
 /** Label names the filter requires or excludes, once each, in filter order: `label:a,"b c"` names `a` and `b c`. */

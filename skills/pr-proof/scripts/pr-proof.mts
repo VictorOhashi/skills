@@ -167,12 +167,8 @@ export const RISK_LABELS: Record<Risk, { name: string; color: string; descriptio
   high: { name: "risco:alto", color: "d93f0b", description: "Origem: skill pr-proof. Risco de merge alto" },
 };
 
-/** Legacy prefixes, removed when a PR gets its label; delete them once no open PR carries one. */
-const LEGACY_RISK_PREFIXES: readonly string[] = ["autopilot:risco-", "risk:"];
-
-/** A risk label under its current name or a legacy one; other `risco:` labels of the repository are not ours. */
-export const isRiskLabel = (name: string): boolean =>
-  Object.values(RISK_LABELS).some((l) => l.name === name) || LEGACY_RISK_PREFIXES.some((prefix) => name.startsWith(prefix));
+/** Only the three names above; other `risco:` labels of the repository are not ours. */
+export const isRiskLabel = (name: string): boolean => Object.values(RISK_LABELS).some((l) => l.name === name);
 
 /** The label edits that leave the PR with only the current label of `risk`. */
 export function riskLabelChanges(labels: readonly string[], risk: Risk): { add: string | undefined; remove: string[] } {

@@ -65,7 +65,7 @@ Aplique [references/risk.md](references/risk.md). O nivel e o do criterio mais a
    node <pasta da skill>/scripts/pr-proof.mts label <owner/repo#numero> --head <sha> --risk <low|medium|high>
    ```
 
-   O script cria a label que faltar e troca uma label de risco antiga. Ele espera ate 3 min o GitHub mostrar o head recem-publicado: rode-o com timeout de shell de pelo menos 4 min. Saida 2: o PR esta em outro head; volte ao passo 1 nesse head.
+   O script cria a label que faltar e tira a de outro nivel de risco. Ele espera ate 3 min o GitHub mostrar o head recem-publicado: rode-o com timeout de shell de pelo menos 4 min. Saida 2: o PR esta em outro head; volte ao passo 1 nesse head.
 5. Confira com `node <pasta da skill>/scripts/pr-proof.mts status <owner/repo#numero>`: o estado deve ser `current`.
 
 ## Saida
