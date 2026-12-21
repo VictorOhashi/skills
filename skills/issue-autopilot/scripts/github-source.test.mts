@@ -5,19 +5,22 @@ import { filterLabels, missingLabels, refsOf, searchQueries } from "./github-sou
 const NONE = '-label:"autopilot:assumida" -label:"autopilot:retomando" -label:"autopilot:bloqueada"';
 const NOT_BLOCKED = '-label:"autopilot:bloqueada"';
 
-test("open mode lists the issues nobody or only the viewer holds and the run's own orphans", () => {
-  const [orphans, fresh, viewers] = searchQueries("acme/app", "is:issue is:open label:melhoria no:assignee -label:issue-fixer:pedido", "me", "open");
+test("open mode lists the issues nobody holds and the run's own orphans", () => {
+  const [orphans, fresh, ...rest] = searchQueries("acme/app", "is:issue is:open label:melhoria no:assignee -label:issue-fixer:pedido", "me", "open");
   assert.equal(orphans, `repo:acme/app is:issue is:open label:melhoria -label:issue-fixer:pedido assignee:me label:"autopilot:assumida" ${NOT_BLOCKED}`);
   assert.equal(fresh, `repo:acme/app is:issue is:open label:melhoria -label:issue-fixer:pedido no:assignee ${NONE}`);
-  assert.equal(viewers, `repo:acme/app is:issue is:open label:melhoria -label:issue-fixer:pedido assignee:me ${NONE}`);
+  assert.deepEqual(rest, []);
   assert.ok(searchQueries("acme/app", "-author:app/dependabot", "me", "open").every((q) => q.includes("-author:app/dependabot")));
 });
 
-test("--no-orphans drops the orphans and keeps the viewer's issues the run never took", () => {
-  assert.deepEqual(searchQueries("acme/app", "label:design:handoff", "me", "fresh"), [
-    `repo:acme/app is:issue is:open label:design:handoff no:assignee ${NONE}`,
-    `repo:acme/app is:issue is:open label:design:handoff assignee:me ${NONE}`,
-  ]);
+test("--no-orphans keeps only the issues nobody holds", () => {
+  assert.deepEqual(searchQueries("acme/app", "label:design:handoff", "me", "fresh"), [`repo:acme/app is:issue is:open label:design:handoff no:assignee ${NONE}`]);
+});
+
+test("--assigned adds the viewer's issues the run never took", () => {
+  const viewers = `repo:acme/app is:issue is:open label:design:handoff assignee:me ${NONE}`;
+  assert.deepEqual(searchQueries("acme/app", "label:design:handoff", "me", "fresh", true), [`repo:acme/app is:issue is:open label:design:handoff no:assignee ${NONE}`, viewers]);
+  assert.equal(searchQueries("acme/app", "label:design:handoff", "me", "open", true).at(-1), viewers);
 });
 
 test("mine mode lists the viewer's issues and the unassigned ones the viewer wrote", () => {
