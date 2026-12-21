@@ -6,14 +6,21 @@ const NONE = '-label:"autopilot:assumida" -label:"autopilot:retomando" -label:"a
 const NOT_BLOCKED = '-label:"autopilot:bloqueada"';
 
 test("open mode lists the issues nobody holds and the run's own orphans", () => {
-  const [orphans, fresh] = searchQueries("acme/app", "is:issue is:open label:melhoria no:assignee -label:issue-fixer:pedido", "me", "open");
+  const [orphans, fresh, ...rest] = searchQueries("acme/app", "is:issue is:open label:melhoria no:assignee -label:issue-fixer:pedido", "me", "open");
   assert.equal(orphans, `repo:acme/app is:issue is:open label:melhoria -label:issue-fixer:pedido assignee:me label:"autopilot:assumida" ${NOT_BLOCKED}`);
   assert.equal(fresh, `repo:acme/app is:issue is:open label:melhoria -label:issue-fixer:pedido no:assignee ${NONE}`);
+  assert.deepEqual(rest, []);
   assert.ok(searchQueries("acme/app", "-author:app/dependabot", "me", "open").every((q) => q.includes("-author:app/dependabot")));
 });
 
 test("--no-orphans keeps only the issues nobody holds", () => {
   assert.deepEqual(searchQueries("acme/app", "label:design:handoff", "me", "fresh"), [`repo:acme/app is:issue is:open label:design:handoff no:assignee ${NONE}`]);
+});
+
+test("--assigned adds the viewer's issues the run never took", () => {
+  const viewers = `repo:acme/app is:issue is:open label:design:handoff assignee:me ${NONE}`;
+  assert.deepEqual(searchQueries("acme/app", "label:design:handoff", "me", "fresh", true), [`repo:acme/app is:issue is:open label:design:handoff no:assignee ${NONE}`, viewers]);
+  assert.equal(searchQueries("acme/app", "label:design:handoff", "me", "open", true).at(-1), viewers);
 });
 
 test("mine mode lists the viewer's issues and the unassigned ones the viewer wrote", () => {
@@ -32,7 +39,12 @@ test("searchQueries cannot widen the list to another repo, owner or to PRs", () 
 
 test("refsOf keeps open issues of the repository once, in search order", () => {
   const issue = (number: number, repo = "acme/app", state = "OPEN") => ({ number, state, repository: { nameWithOwner: repo } });
-  assert.deepEqual(refsOf([issue(3), issue(1), issue(3), issue(2, "evil/other"), issue(4, "acme/app", "CLOSED"), {}], "acme/app"), ["acme/app#3", "acme/app#1"]);
+  assert.deepEqual(refsOf([issue(3), issue(1), issue(3), issue(2, "evil/other"), issue(4, "acme/app", "CLOSED"), {}], "acme/app", "me"), ["acme/app#3", "acme/app#1"]);
+});
+
+test("refsOf drops an issue someone else holds, even together with the viewer", () => {
+  const held = (number: number, ...logins: string[]) => ({ number, state: "OPEN", repository: { nameWithOwner: "acme/app" }, assignees: { nodes: logins.map((login) => ({ login })) } });
+  assert.deepEqual(refsOf([held(1, "me"), held(2, "me", "bia"), held(3, "bia"), held(4)], "acme/app", "me"), ["acme/app#1", "acme/app#4"]);
 });
 
 test("missingLabels names the filter labels the repository lacks, required or excluded", () => {

@@ -9,7 +9,7 @@ Como montar a lista de issues de uma rodada antes de iniciar `issue-autopilot`. 
 | Busca | Tarefa agendada ou usuario na conversa, com um filtro do GitHub | Issues sem responsavel do filtro, mais as orfas da rodada |
 | Leftovers | Tarefa agendada que pega o que ficou parado | Issues do usuario no filtro, sem thread ativa em nenhuma maquina |
 | Manual | Usuario na conversa | As referencias que o usuario enviou, sem filtro; so esta fonte roda `inspect` com `--picked` |
-| Lista pre-filtrada | Tarefa agendada com script de lista | A lista que o script imprime, ja filtrada por Busca ou Leftovers |
+| Lista pre-filtrada | Tarefa agendada com script de lista | A lista que o script imprime, ja filtrada por Busca ou Leftovers; a Busca do script pode trazer `--assigned` |
 
 ## Busca
 
@@ -24,11 +24,11 @@ Como montar a lista de issues de uma rodada antes de iniciar `issue-autopilot`. 
 
    Saida 2 (o filtro cita label que o repositorio nao tem, como depois de um rename): nao corrija nem adivinhe o filtro. Encerre sem iniciar a rodada, com "filtro com label inexistente" e os nomes da saida, para o usuario corrigir o prompt da agenda.
 
-O script acrescenta o repositorio e `no:assignee` ao filtro e exclui as labels da rodada. Ele tambem traz as orfas: issues atribuidas ao usuario, com `autopilot:assumida` e sem `autopilot:bloqueada`. Com `--no-orphans`, a lista fica sem as orfas.
+O script acrescenta o repositorio e `no:assignee` ao filtro e exclui as labels da rodada. Ele tambem traz as orfas: issues atribuidas ao usuario, com `autopilot:assumida` e sem `autopilot:bloqueada`. Com `--no-orphans`, a lista fica sem as orfas. Com `--assigned`, ela traz tambem as issues atribuidas so ao usuario e sem as labels da rodada; passe-o so quando quem chama tira da lista as que tem trabalho em andamento, como um script de lista. Issue com outro responsavel fica de fora, mesmo junto com o usuario.
 
 ## Leftovers
 
-1. Rode a Busca com `--mine`. A lista traz as issues do filtro atribuidas ao usuario, sem `autopilot:bloqueada`, e as criadas por ele sem responsavel.
+1. Rode a Busca com `--mine`. A lista traz as issues do filtro atribuidas so ao usuario, sem `autopilot:bloqueada`, e as criadas por ele sem responsavel.
 2. Tire da lista as issues citadas por uma thread ativa em qualquer maquina, pela secao da harness. Sem secao, nao use esta fonte: encerre com "fonte leftovers sem inventario de threads".
 3. Lista vazia depois do filtro: encerre com "nada parado", sem iniciar a rodada.
 
