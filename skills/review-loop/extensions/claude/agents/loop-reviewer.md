@@ -2,7 +2,7 @@
 name: loop-reviewer
 description: Revisor somente leitura da review-loop, acionado pela conversa principal com briefing da rodada.
 model: opus
-effort: high
+effort: medium
 tools: Read, Grep, Glob, Bash
 disallowedTools: Write, Edit, Agent
 ---
