@@ -6,7 +6,7 @@ O script `scripts/council-panel.mts` concentra a resolucao deterministica de slo
 
 Use esta rota quando a sessao dispuser das ferramentas de orquestracao indicadas na secao da harness.
 
-1. Salve o JSON de capacidades retornado pela plataforma em um arquivo regular temporario fora do repositorio.
+1. Salve o JSON de capacidades retornado pela plataforma em um arquivo regular temporario fora do repositorio. Se o painel incluir `claude`, consulte as capacidades tambem com `search: "opus"` e, no arquivo salvo, substitua a entrada `claudeAgent` de `providers` pela dessa busca: a lista padrao omite modelos, e o script recusa escolher o Opus mais recente a partir de uma lista incompleta.
 2. Resolva os slots e capture o snapshot do checkout antes de disparar os revisores:
 
    ```bash
