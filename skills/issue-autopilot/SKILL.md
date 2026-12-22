@@ -112,7 +112,7 @@ Para cada issue:
    ```
 
    Saida 2 (issue mudou depois da triagem, ganhou outro responsavel ou PR): registre o motivo e passe para a proxima.
-2. Inicie a implementacao pela secao da harness, numa worktree propria, com o briefing de [references/briefing.md](references/briefing.md) e o prazo da issue (agora mais o tempo desta issue, sem passar do prazo da rodada). Issue de esforco L roda com esforco de raciocinio alto (`high`) e com o passo de analise das APIs de referencia do briefing. Espere o fim. Sem secao, crie a worktree com `git worktree add` a partir de `origin/<base>` e siga o briefing na conversa principal.
+2. Inicie a implementacao pela secao da harness, numa worktree propria, com o briefing de [references/briefing.md](references/briefing.md) e o prazo da issue (agora mais o tempo desta issue, sem passar do prazo da rodada). Issue de esforco L roda com esforco de raciocinio medio (`medium`) e com o passo de analise das APIs de referencia do briefing. Espere o fim. Sem secao, crie a worktree com `git worktree add` a partir de `origin/<base>` e siga o briefing na conversa principal.
 3. Leia o bloco `RESULTADO` da resposta.
    - `PR`: registre URL, head, estado de `send`, risco, provas pendentes e decisoes, e passe para a proxima issue.
    - `BLOQUEADO` com "autorizacao nao confirmada": a falha e da configuracao da rodada, nao da issue. Bloqueie a issue pelo passo 4 com o motivo "rodada sem autorizacao confirmada", nao inicie outra issue e va para o passo 7.

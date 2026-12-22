@@ -16,7 +16,7 @@ Chegue ao plano ou a implementacao com a causa entendida, a solucao mais simples
 - Ao criar ou alterar um contrato, esboce seu uso no ponto de chamada real que motivou a mudanca. Mostre como o chamador usa o resultado e trata a falha relevante.
 - Ao alterar um contrato compartilhado, identifique quais outros consumidores dependem do comportamento afetado, inclusive fora do diff.
 - Identifique a camada responsavel e corrija a causa raiz, nao o sintoma.
-- Em bug ou ajuste, procure o mesmo problema nos casos irmaos: outras modais e telas com o mesmo padrao, celular e desktop, e outros fluxos que produzem o mesmo efeito, como um fluxo deterministico e um conversacional. Relate o que encontrou, corrigido ou nao.
+- Em bug ou ajuste, procure o mesmo problema nos casos irmaos: outras modais e telas com o mesmo padrao, celular e desktop, e outros fluxos que produzem o mesmo efeito, como um fluxo deterministico e um conversacional. Ao implementar, corrija na mesma entrega os que tem a mesma causa e correcao pequena; eles fazem parte do escopo. No fim, relate os corrigidos e os demais, sem corrigir estes.
 - Em refactor grande, mudanca arquitetural ou integracao nova, busque docs oficiais e referencias da comunidade antes de fechar a abordagem. Relate o que e vigente, o que se aplica ao repositorio e o que foi descartado.
 
 ### Quando a causa estiver em aberto
