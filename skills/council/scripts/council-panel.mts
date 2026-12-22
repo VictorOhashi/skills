@@ -38,10 +38,12 @@ export type HarnessSpec = {
   t3OptionValue: string;
 };
 
+const OPUS_ALIAS = "opus";
+
 export const HARNESS_SPECS: Readonly<Record<CouncilHarness, HarnessSpec>> = {
   claude: {
     harness: "claude",
-    model: "claude-opus-5-5",
+    model: OPUS_ALIAS,
     effort: "medium",
     t3ProviderInstanceId: "claudeAgent",
     t3OptionKey: "effort",
@@ -282,6 +284,26 @@ export function parseT3Capabilities(raw: unknown): T3Capabilities {
   return { providers };
 }
 
+function isRequestedModel(requested: string, actual: string): boolean {
+  return requested === OPUS_ALIAS ? actual.startsWith("claude-opus-") : actual === requested;
+}
+
+type CatalogModel = T3CapabilitiesProvider["models"][number];
+
+function newestOpus(models: readonly CatalogModel[]): CatalogModel | undefined {
+  const versions = models.flatMap((model) => {
+    const match = /^claude-opus-(\d{1,2})(?:-(\d{1,2}))?$/.exec(model.id);
+    return match ? [{ model, major: Number(match[1]), minor: Number(match[2] ?? 0) }] : [];
+  });
+  return versions.sort((a, b) => b.major - a.major || b.minor - a.minor)[0]?.model;
+}
+
+/** T3 lists only full model ids, so the alias resolves to the newest listed Opus; a truncated catalog may hide it. */
+function findCatalogModel(provider: T3CapabilitiesProvider, requested: string): CatalogModel | undefined {
+  if (requested !== OPUS_ALIAS) return provider.models.find((item) => item.id === requested);
+  return provider.omittedModels > 0 ? undefined : newestOpus(provider.models);
+}
+
 /** Validates every slot fail-closed against `orchestrator_capabilities` (model and required effort option must be confirmed). */
 export function validateT3Capabilities(
   slots: readonly PanelSlot[],
@@ -324,7 +346,7 @@ export function validateT3Capabilities(
       });
       continue;
     }
-    const modelEntry = provider.models.find((item) => item.id === slot.model);
+    const modelEntry = findCatalogModel(provider, slot.model);
     if (!modelEntry) {
       const suffix = provider.omittedModels > 0
         ? ` (${provider.omittedModels} omitted; query capabilities with search="${slot.model}" to confirm)`
@@ -348,11 +370,11 @@ export function validateT3Capabilities(
         harness: slot.harness,
         providerInstanceId: slot.t3Target.providerInstanceId,
         model: slot.model,
-        reason: `Option ${spec.t3OptionKey}=${spec.t3OptionValue} is not confirmed for "${slot.model}"`,
+        reason: `Option ${spec.t3OptionKey}=${spec.t3OptionValue} is not confirmed for "${modelEntry.id}"`,
       });
       continue;
     }
-    available.push(slot);
+    available.push({ ...slot, model: modelEntry.id, t3Target: { ...slot.t3Target, model: modelEntry.id } });
   }
   return { ready: unavailable.length === 0, available, unavailable };
 }
@@ -423,12 +445,13 @@ export function parseClaudeOutput(stdout: string, expectedModel: string): {
   if (!isRecord(parsed.modelUsage)) {
     throw new Error(`Claude CLI did not emit modelUsage to confirm model ${expectedModel}`);
   }
-  const usage = parsed.modelUsage[expectedModel];
-  if (!isRecord(usage) || typeof usage.outputTokens !== "number" || usage.outputTokens <= 0) {
+  const confirmedModel = Object.entries(parsed.modelUsage).find(([model, usage]) =>
+    isRequestedModel(expectedModel, model) && isRecord(usage) && typeof usage.outputTokens === "number" && usage.outputTokens > 0)?.[0];
+  if (!confirmedModel) {
     const models = Object.keys(parsed.modelUsage);
     throw new Error(`Claude CLI did not confirm active outputTokens for model ${expectedModel} (observed: ${models.join(", ") || "none"})`);
   }
-  return { review, sessionId, confirmedModel: expectedModel };
+  return { review, sessionId, confirmedModel };
 }
 
 export function parseAgyOutput(stdout: string): { review: string; sessionId: string | undefined } {
@@ -1395,7 +1418,7 @@ export async function recordT3Round(request: {
     let modelVerification: VerificationStatus = "unconfirmed-by-t3";
     let confirmedModel: string | undefined;
     if (typeof entry.executedModel === "string" && entry.executedModel.trim()) {
-      if (entry.executedModel === slot.model) {
+      if (isRequestedModel(slot.model, entry.executedModel)) {
         modelVerification = "confirmed";
         confirmedModel = entry.executedModel;
       } else {

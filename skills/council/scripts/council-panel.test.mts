@@ -54,7 +54,7 @@ test("resolvePanelSlots selects other harnesses in multi mode and repeats when o
   assert.deepEqual(
     resolvePanelSlots({ mode: allThree.mode, harnesses: [...allThree.harnesses] }, "codex").map((s) => [s.slotId, s.harness, s.model, s.effort, s.lens]),
     [
-      ["claude", "claude", "claude-opus-5-5", "medium", "full"],
+      ["claude", "claude", "opus", "medium", "full"],
       ["antigravity", "antigravity", "gemini-4-neon", "medium", "full"],
     ],
   );
@@ -69,7 +69,7 @@ test("resolvePanelSlots selects other harnesses in multi mode and repeats when o
     resolvePanelSlots({ mode: allThree.mode, harnesses: [...allThree.harnesses] }, "antigravity").map((s) => [s.slotId, s.harness, s.model, s.effort, s.lens]),
     [
       ["codex", "codex", "gpt-6.2-sol", "medium", "full"],
-      ["claude", "claude", "claude-opus-5-5", "medium", "full"],
+      ["claude", "claude", "opus", "medium", "full"],
     ],
   );
 
@@ -90,8 +90,8 @@ test("resolvePanelSlots selects other harnesses in multi mode and repeats when o
   assert.deepEqual(
     resolvePanelSlots({ mode: "single", harnesses: [] }, "claude").map((s) => [s.slotId, s.harness, s.model, s.lens]),
     [
-      ["claude-spec", "claude", "claude-opus-5-5", "spec"],
-      ["claude-standards", "claude", "claude-opus-5-5", "standards"],
+      ["claude-spec", "claude", "opus", "spec"],
+      ["claude-standards", "claude", "opus", "standards"],
     ],
   );
 });
@@ -190,6 +190,35 @@ test("validateT3Capabilities fails closed on malformed JSON, omitted models, mis
   assert.equal(withNullableOther.available.length, 2);
 });
 
+test("validateT3Capabilities resolves the opus alias to the newest listed Opus and rejects a truncated catalog", () => {
+  const slots = resolvePanelSlots({ mode: "single", harnesses: [] }, "claude");
+  const options = [{ id: "effort", values: ["medium"] }];
+  const claudeCaps = (ids: string[], omittedModels = 0) => ({
+    providers: [{
+      providerInstanceId: "claudeAgent",
+      canRunChildTask: true,
+      canRunCrossProviderChildTask: true,
+      omittedModels,
+      models: ids.map((id) => ({ id, options })),
+    }],
+  });
+
+  const resolved = validateT3Capabilities(slots, "claude", claudeCaps(["claude-opus-5", "claude-opus-5-9", "claude-sonnet-6", "claude-opus-5-10", "claude-opus-4-8"]));
+  assert.equal(resolved.ready, true);
+  assert.deepEqual(resolved.available.map((s) => [s.model, s.t3Target.model]), [
+    ["claude-opus-5-10", "claude-opus-5-10"],
+    ["claude-opus-5-10", "claude-opus-5-10"],
+  ]);
+
+  const truncated = validateT3Capabilities(slots, "claude", claudeCaps(["claude-opus-5-5"], 10));
+  assert.equal(truncated.ready, false);
+  assert.match(truncated.unavailable[0]?.reason ?? "", /10 omitted.*search="opus"/);
+
+  const noOpus = validateT3Capabilities(slots, "claude", claudeCaps(["claude-sonnet-6"]));
+  assert.equal(noOpus.ready, false);
+  assert.match(noOpus.unavailable[0]?.reason ?? "", /"opus" is not listed/);
+});
+
 test("CLI output parsers require active outputTokens for Claude and extract review text", () => {
   const claudeOk = parseClaudeOutput(
     JSON.stringify({
@@ -207,18 +236,18 @@ test("CLI output parsers require active outputTokens for Claude and extract revi
   assert.equal(claudeOk.confirmedModel, "claude-opus-5-5");
 
   assert.throws(
-    () => parseClaudeOutput(JSON.stringify({ is_error: false, result: "ok" }), "claude-opus-5-5"),
+    () => parseClaudeOutput(JSON.stringify({ is_error: false, result: "ok" }), HARNESS_SPECS.claude.model),
     /did not emit modelUsage/,
   );
   assert.throws(
     () => parseClaudeOutput(
       JSON.stringify({ is_error: false, result: "ok", modelUsage: { "claude-opus-5-5": {}, "another-model": { outputTokens: 200 } } }),
-      "claude-opus-5-5",
+      HARNESS_SPECS.claude.model,
     ),
     /active outputTokens/,
   );
   assert.throws(
-    () => parseClaudeOutput(JSON.stringify({ is_error: false, result: "ok", modelUsage: { "claude-sonnet-5-5": { outputTokens: 10 } } }), "claude-opus-5-5"),
+    () => parseClaudeOutput(JSON.stringify({ is_error: false, result: "ok", modelUsage: { "claude-sonnet-5-5": { outputTokens: 10 } } }), HARNESS_SPECS.claude.model),
     /active outputTokens/,
   );
 
@@ -632,6 +661,18 @@ test("checkout snapshots detect edits to untracked files and record-t3 verifies 
   assert.equal(recorded.results[1]?.ok, false);
   assert.equal(recorded.results[1]?.runtime.modelVerification, "mismatch");
   assert.match(recorded.results[1]?.runtime.error ?? "", /Model mismatch/);
+
+  const opusRecorded = await recordT3Round({
+    slots: [slots[1]!],
+    repo,
+    roundDir: path.join(runDir, "r-opus"),
+    artifactsRoot: artifacts,
+    beforeSnapshot: snapBefore,
+    slotResults: [{ slotId: "claude", status: "completed", executedModel: "claude-opus-5-6", summary: "C1 PASS" }],
+  });
+  assert.equal(opusRecorded.results[0]?.ok, true);
+  assert.equal(opusRecorded.results[0]?.runtime.modelVerification, "confirmed");
+  assert.equal(opusRecorded.results[0]?.runtime.confirmedModel, "claude-opus-5-6");
 
   // CLI record-t3 returns exit code 4 when an untracked file changed after snapshot.
   await writeRepoConfig(configDir, repo, { mode: "multi", harnesses: ["codex", "claude", "antigravity"] });
