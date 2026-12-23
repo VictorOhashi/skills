@@ -77,6 +77,17 @@ export function parseReviewerToml(text: string): ReviewerSpec {
   return { model, effort, instructions };
 }
 
+export function writeProbe(): string[] {
+  // The Windows sandbox may deny execution of Node installed under AppData.
+  if (process.platform === "win32") {
+    return [path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
+      "-NoProfile", "-NonInteractive", "-Command",
+      "try { Set-Content -LiteralPath ./probe -Value probe -ErrorAction Stop; exit 3 } catch [UnauthorizedAccessException] { Write-Output READ_ONLY_DENIED }"];
+  }
+  return [process.execPath, "-e",
+    "try { require('node:fs').writeFileSync('probe','probe'); process.exit(3) } catch (e) { if (e.code === 'EPERM' || e.code === 'EACCES') { console.log('READ_ONLY_DENIED'); process.exit(0) } throw e }"];
+}
+
 function runtimeHeader(log: string): Map<string, string> | undefined {
   const lines = log.split(/\r?\n/);
   if (lines[0] === "Reading prompt from stdin..." || lines[0] === "Reading additional input from stdin...") lines.shift();
@@ -175,14 +186,13 @@ export async function runReview(request: ReviewRequest): Promise<void> {
   try {
     reportFile = await open(path.join(canonical, "review.md"), "wx", 0o600);
     isolated = await mkdtemp(path.join(os.tmpdir(), "agents-review-"));
-    const probe = "try { require('node:fs').writeFileSync('probe','probe'); process.exit(3) } catch (e) { if (e.code === 'EPERM' || e.code === 'EACCES') { console.log('READ_ONLY_DENIED'); process.exit(0) } throw e }";
-    const check = await exec("codex", ["sandbox", "--permission-profile", ":read-only", "--cd", isolated, process.execPath, "-e", probe], { timeout: 15_000 });
+    const check = await exec("codex", ["sandbox", "--permission-profile", ":read-only", "--cd", isolated, ...writeProbe()], { timeout: 15_000 });
     if (check.stdout.trim() !== "READ_ONLY_DENIED") throw new Error("Read-only sandbox probe failed");
     const args = ["exec", "--ignore-user-config", "--ignore-rules", "--sandbox", "read-only",
-      "--model", spec.model, "--color", "never", "--skip-git-repo-check", "--cd", isolated];
+      "--model", spec.model, "--effort", effort, "--no-subagents", "--color", "never", "--skip-git-repo-check", "--cd", isolated];
     for (const [key, value] of Object.entries({
-      approval_policy: "never", model_reasoning_effort: effort,
-      developer_instructions: spec.instructions, "agents.enabled": false,
+      approval_policy: "never",
+      developer_instructions: spec.instructions,
       "features.apps": false, "features.plugins": false, "features.memories": false,
       "features.request_permissions_tool": false, "skills.include_instructions": false,
       "skills.bundled.enabled": false, project_doc_max_bytes: 0,

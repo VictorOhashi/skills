@@ -1,8 +1,21 @@
 import assert from "node:assert/strict";
-import { readdir, readFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { isReviewerRole, parseReviewerToml, reviewerEffort } from "./codex-review.mts";
+import { isReviewerRole, parseReviewerToml, reviewerEffort, writeProbe } from "./codex-review.mts";
+
+test("the sandbox probe fails if the reviewer can write", async (t) => {
+  const cwd = await mkdtemp(path.join(os.tmpdir(), "review-probe-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const [command, ...args] = writeProbe();
+  assert.ok(command);
+  const result = spawnSync(command, args, { cwd, encoding: "utf8" });
+  assert.equal(result.status, 3, result.stderr);
+  assert.equal((await readFile(path.join(cwd, "probe"), "utf8")).trim(), "probe");
+  assert.doesNotMatch(result.stdout, /READ_ONLY_DENIED/);
+});
 
 const SKILLS = path.join(path.dirname(import.meta.dirname), "skills");
 
